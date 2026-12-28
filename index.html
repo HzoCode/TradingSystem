@@ -454,6 +454,67 @@
         padding-inline: 0;
       }
     }
+
+    .controls {
+      display: flex;
+      gap: 12px;
+      margin: 16px 0;
+      flex-wrap: wrap;
+    }
+    .controls > * {
+      width: auto;
+      flex: 1;
+      min-width: 150px;
+      margin: 0;
+    }
+    .scroll {
+      overflow: auto;
+      margin-top: 16px;
+    }
+    .meter {
+      display: inline-block;
+      width: 76px;
+      height: 8px;
+      background: #e8eeeb;
+      border-radius: 6px;
+      margin-right: 10px;
+      vertical-align: middle;
+    }
+    .meter i {
+      display: block;
+      height: 100%;
+      background: #0d8979;
+      border-radius: 6px;
+    }
+    button:disabled {
+      opacity: 0.4;
+      cursor: default;
+    }
+    @media (max-width: 1100px) {
+      nav {
+        gap: 12px;
+        margin-left: 2%;
+      }
+    }
+    @media (max-width: 860px) {
+      header > div {
+        flex-wrap: wrap;
+        padding-top: 10px;
+      }
+      nav {
+        order: 3;
+        width: 100%;
+        height: 48px;
+        margin: 4px 0 0;
+        justify-content: space-between;
+        gap: 0;
+        overflow: auto;
+      }
+      nav button {
+        font-size: clamp(12px, 3.5vw, 14px);
+        flex: none;
+      }
+    }
   </style>
   <header>
     <div>
@@ -501,7 +562,7 @@
       colors = ["#098674", "#e6aa4f", "#bac7ce"],
       inks = ["#087968", "#98601b", "#536779"],
       bgs = ["#e4f5ee", "#fff3dc", "#eef2f5"];
-    const tabs = ["组合总览", "策略管理", "变更记录", "盘后选股"];
+    const tabs = ["组合总览", "策略管理", "变更记录", "盘后选股", "信号跟踪"];
     const key = "hzo.portfolio.v1";
     const initial = {
       version: 1,
@@ -538,7 +599,8 @@
         ["time", "title", "body"].every((k) => typeof h[k] === "string"),
       );
     let state = initial,
-      page = location.hash === "#scan" ? 3 : 0,
+      page =
+        location.hash === "#tracking" ? 4 : location.hash === "#scan" ? 3 : 0,
       warning = "";
     try {
       const raw = localStorage.getItem(key);
@@ -640,6 +702,118 @@ ${rows.map(([symbol, name, c, ...nums]) => `<tr><td><b>${esc(name || symbol)}</b
       $("#empty").hidden = count > 0;
     });
 
+    const dayLabel = (d) =>
+      d.slice(0, 4) + "-" + d.slice(4, 6) + "-" + d.slice(6);
+    const percent = (v) => (v == null ? "—" : (100 * v).toFixed(2) + "%");
+    const signed = (v) =>
+      v == null
+        ? "—"
+        : `<b style="color:${v > 0 ? "#b44937" : v < 0 ? "#087968" : "inherit"}">${v > 0 ? "+" : ""}${percent(v)}</b>`;
+    function trackingPage() {
+      const report = window.tracking;
+      if (!report)
+        return '<section class="box panel">暂无跟踪数据，请在盘后运行 screen.py。</section>';
+      return `<section class="box panel">
+<div class="row"><h2>知行多空线 · 砖型反转</h2><a class="link" href="results/tracking.csv" download>导出全部 CSV</a></div>
+<p>统计至 ${dayLabel(report.date)} · 通达信不复权收盘价</p>
+<div class="controls">
+<select id="source" aria-label="信号来源"><option value="live">每日选股（${report.groups.live.length}）</option><option value="replay">历史回放（${report.groups.replay.length}）</option></select>
+<select id="batch" aria-label="入选日"></select>
+<input type="search" id="query" placeholder="股票代码或简称" aria-label="股票代码或简称"></div>
+<p id="caption"></p>
+<div class="scroll"><table><thead><tr><th>交易日</th><th>有效样本</th><th>未到期</th><th>缺行情</th><th>平均收益率</th><th>胜率</th><th>最大回撤</th></tr></thead><tbody id="summary"></tbody></table></div>
+<details><summary>统计口径与限制</summary><p>每个入选日和股票代码算一条信号，按沪深交易日计时。收益以入选日收盘价为基准，按信号等权平均。收益严格大于零算胜，持平计入分母。\n从入选收盘到目标日，逐日计算收盘价相对此前最高收盘价的跌幅。汇总显示该周期内单条信号最深的回撤，不代表组合回撤。\n未到期或期间停牌、缺行情的样本不参与该周期统计。历史回放按当时及此前的日线重算，仅显示股票代码。未计分红送转、费用、滑点或成交限制，信号表现不等同于实际交易收益。</p></details>
+</section>
+<section class="box panel"><div class="row"><h2>信号明细</h2><small>收益率 / 最大回撤</small></div>
+<div class="scroll"><table><thead><tr><th>股票</th><th>入选日</th><th>收盘价</th>${report.periods.map((n) => `<th>T+${n}</th>`).join("")}</tr></thead><tbody id="signals"></tbody></table></div>
+<div class="row" style="margin-top:16px"><button class="btn" id="prev">上一页</button><small id="counter"></small><button class="btn" id="next">下一页</button></div></section>`;
+    }
+    function setupTracking() {
+      const report = window.tracking;
+      if (!report) return;
+      let offset = 0,
+        rows = [];
+      const size = 30;
+      function show() {
+        $("#signals").innerHTML = rows
+          .slice(offset, offset + size)
+          .map(
+            ([d, code, name, price, values]) =>
+              `<tr><td>${name ? esc(name) + "<br><small>" + esc(code) + "</small>" : esc(code)}</td><td>${dayLabel(d)}</td><td>${price.toFixed(2)}</td>${values.map((v) => `<td>${Array.isArray(v) ? signed(v[0]) + "<br><small>" + percent(v[1]) + "</small>" : "<small>" + (v ? "缺行情" : "未到期") + "</small>"}</td>`).join("")}</tr>`,
+          )
+          .join("");
+        $("#counter").textContent = rows.length
+          ? `${offset + 1}–${Math.min(offset + size, rows.length)} / ${rows.length}`
+          : "暂无匹配信号";
+        $("#prev").disabled = !offset;
+        $("#next").disabled = offset + size >= rows.length;
+      }
+      function update() {
+        const group = $("#source").value,
+          day = $("#batch").value,
+          q = $("#query").value.toLowerCase().replace(/\s/g, "");
+        rows = report.groups[group].filter(
+          ([d, c, n]) =>
+            (!day || d === day) &&
+            (c + n).toLowerCase().replace(/\s/g, "").includes(q),
+        );
+        offset = 0;
+        const stats =
+          !day && !q
+            ? report.stats[group]
+            : report.periods.map((_, i) => {
+                const values = rows.map((r) => r[4][i]),
+                  ok = values.filter(Array.isArray),
+                  n = ok.length;
+                return {
+                  n,
+                  pending: values.filter((x) => x === null).length,
+                  gaps: values.filter((x) => x === "gap").length,
+                  mean: n ? ok.reduce((a, x) => a + x[0], 0) / n : null,
+                  win: n ? ok.filter((x) => x[0] > 0).length / n : null,
+                  worst: n ? ok.reduce((a, x) => Math.min(a, x[1]), 0) : null,
+                };
+              });
+        $("#caption").textContent =
+          (group === "live" ? "每日归档" : "历史回放 · 独立统计") +
+          " · " +
+          rows.length +
+          " 条信号" +
+          (rows.length
+            ? " · " + dayLabel(rows.at(-1)[0]) + " 至 " + dayLabel(rows[0][0])
+            : "") +
+          (rows.length && !stats[0].n
+            ? " · 暂无有效样本，可切换至历史回放"
+            : "");
+        $("#summary").innerHTML = stats
+          .map(
+            (s, i) =>
+              `<tr><td><b>T+${report.periods[i]}</b></td><td>${s.n}</td><td>${s.pending}</td><td>${s.gaps}</td><td>${signed(s.mean)}</td><td>${s.n ? `<span class="meter"><i style="width:${percent(s.win)}"></i></span>` : ""}${percent(s.win)}</td><td>${percent(s.worst)}</td></tr>`,
+          )
+          .join("");
+        show();
+      }
+      $("#source").onchange = () => {
+        $("#query").value = "";
+        $("#batch").innerHTML =
+          '<option value="">全部入选日</option>' +
+          [...new Set(report.groups[$("#source").value].map((r) => r[0]))]
+            .map((d) => `<option value="${d}">${dayLabel(d)}</option>`)
+            .join("");
+        update();
+      };
+      $("#batch").onchange = $("#query").oninput = update;
+      $("#prev").onclick = () => {
+        offset -= size;
+        show();
+      };
+      $("#next").onclick = () => {
+        offset += size;
+        show();
+      };
+      $("#source").onchange();
+    }
+
     function render() {
       $("nav").innerHTML = tabs
         .map(
@@ -649,8 +823,9 @@ ${rows.map(([symbol, name, c, ...nums]) => `<tr><td><b>${esc(name || symbol)}</b
         .join("");
       $("main").innerHTML =
         `<div class="row"><h1>${tabs[page]}</h1>${page === 1 ? `<button class="btn primary" data-do="new">${icon("plus")}新建策略</button>` : `<span class="date">${icon("calendar")}${new Date().toLocaleDateString("zh-CN", { year: "numeric", month: "long", day: "numeric", weekday: "short" })}</span>`}</div>
-${page === 3 ? daily() : page === 0 ? allocation() + `<div class="row section"><h2>投资策略</h2><button class="link" data-do="tab" data-id="1">管理策略 ${icon("arrow")}</button></div>` + cards() : page === 1 ? '<div class="section">' + cards() + "</div>" : '<section class="box panel">' + (state.history.map((h) => `<details><summary>${esc(h.title)}　<small>${esc(h.time)}</small></summary><p>${esc(h.body)}</p></details>`).join("") || "<p>暂无变更。保存配置或策略后，可在这里回顾调整前后的内容。</p>") + "</section>"}
-<footer>${warning || "数据仅保存在当前浏览器 · 可通过「数据管理」导出备份"}</footer>`;
+${page === 4 ? trackingPage() : page === 3 ? daily() : page === 0 ? allocation() + `<div class="row section"><h2>投资策略</h2><button class="link" data-do="tab" data-id="1">管理策略 ${icon("arrow")}</button></div>` + cards() : page === 1 ? '<div class="section">' + cards() + "</div>" : '<section class="box panel">' + (state.history.map((h) => `<details><summary>${esc(h.title)}　<small>${esc(h.time)}</small></summary><p>${esc(h.body)}</p></details>`).join("") || "<p>暂无变更。保存配置或策略后，可在这里回顾调整前后的内容。</p>") + "</section>"}
+<footer>${page >= 3 ? "盘后数据保存在本机 results 目录，更新后请刷新页面。" : warning || "数据仅保存在当前浏览器 · 可通过「数据管理」导出备份"}</footer>`;
+      if (page === 4) setupTracking();
     }
     const dialog = $("dialog"),
       form = $("form");
@@ -829,7 +1004,11 @@ ${page === 3 ? daily() : page === 0 ? allocation() + `<div class="row section"><
       switch (b.dataset.do) {
         case "tab":
           page = i;
-          history.replaceState(null, "", i === 3 ? "#scan" : "#home");
+          history.replaceState(
+            null,
+            "",
+            i === 4 ? "#tracking" : i === 3 ? "#scan" : "#home",
+          );
           render();
           break;
         case "weights":

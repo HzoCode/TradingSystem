@@ -1,5 +1,6 @@
 """盘后筛选。只使用标准库及 curl，按通达信原始日线计算。"""
 import argparse
+import tracking
 import csv
 import datetime as dt
 import json
@@ -126,7 +127,7 @@ def add_names(rows):
                 r[1] = label
 
 
-def publish(result, directory):
+def publish(result, directory, report):
     directory.mkdir(exist_ok=True)
     date = result['date']
     dest = directory / (date + '.csv')
@@ -136,20 +137,43 @@ def publish(result, directory):
         writer.writerows(result['rows'])
     dest.with_suffix('.tmp').replace(dest)
     tmp = directory / 'latest.tmp'
-    tmp.write_text('window.dailyScan=' + json.dumps(result) + ';', encoding='utf8')
+    tracking.export(report, directory)
+    tmp.write_text('window.dailyScan=' + json.dumps(result) + ';\nwindow.tracking='
+                   + json.dumps(report) + ';', encoding='utf8')
     tmp.replace(directory / 'latest.js')
     print(date, result['counts'], '历史充足', result['eligible'], '命中', len(result['rows']), dest)
+
+
+def process(path, date, replay_days):
+    result = scan(path, date)
+    directory = ROOT / 'results'
+    directory.mkdir(exist_ok=True)
+    dest = directory / (str(date) + '.csv')
+    if dest.exists():
+        with dest.open(encoding='utf-8-sig', newline='') as f:
+            saved = list(csv.reader(f))[1:]
+        if [(r[0], float(r[2])) for r in saved] != [(r[0], r[2]) for r in result['rows']]:
+            raise ValueError('同日信号与归档不一致，请检查策略版本')
+        for r, old in zip(result['rows'], saved):
+            r[1] = old[1]
+    else:
+        add_names(result['rows'])
+    report = tracking.build(path, directory, result, replay_days, BAR, SYMBOL, signal)
+    publish(result, directory, report)
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--zip', type=Path, help='本地 hsjday.zip')
     parser.add_argument('--date', type=int, help='指定本地包日期 YYYYMMDD')
+    parser.add_argument('--replay', type=int, default=0, help='重算此前 N 个交易日的历史信号')
     args = parser.parse_args()
+    if not 0 <= args.replay <= 250:
+        parser.error('回放长度须在 0 到 250 天内')
     now = dt.datetime.now(CST)
     date = int(now.strftime('%Y%m%d'))
     if args.zip:
-        result = scan(args.zip, args.date or date)
+        process(args.zip, args.date or date, args.replay)
     else:
         if args.date:
             parser.error('--date 需配合 --zip')
@@ -164,9 +188,7 @@ def main():
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / 'hsjday.zip'
             fetch(BASE + 'hsjday.zip', path)
-            result = scan(path, date)
-    add_names(result['rows'])
-    publish(result, ROOT / 'results')
+            process(path, date, args.replay)
 
 
 if __name__ == '__main__':
