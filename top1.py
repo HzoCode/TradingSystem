@@ -11,7 +11,7 @@ import ranking
 from screen import BAR, ROOT, add_names
 
 OUT = ROOT / 'results'
-FOLDERS = {'V1': '', 'V2': None}
+FOLDERS = {'V1': '', 'V2': 'V2'}
 
 
 def load_market(path, dates, index):

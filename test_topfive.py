@@ -1,10 +1,11 @@
+import csv
 import datetime as dt
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from topfive import freeze, cohort
+from topfive import freeze, cohort, export_leaders
 
 
 class TopTests(unittest.TestCase):
@@ -34,3 +35,18 @@ class TopTests(unittest.TestCase):
         self.assertAlmostEqual(r['mean'][1],.05)
         self.assertAlmostEqual(r['mean'][-1],.2)
         self.assertEqual(r['index'][-1],0)
+
+    def test_live_comparison(self):
+        pick = dict(code='a', name='A', score=80, close=10, returns=[.03])
+        batch = dict(date='20261228', picks=[pick], poolSize=2, dates=['20261229'],
+                     mean=[.03], poolMean=[.01], index=[None], poolN=[2])
+        groups = dict(V2=dict(scan=dict(name='四日强势反转'), report=dict(
+            top5=[dict(batch, date='20261229', dates=[]), batch])))
+        with TemporaryDirectory() as d:
+            export_leaders(Path(d), groups)
+            with (Path(d)/'top1-live.csv').open(encoding='utf-8-sig') as f:
+                header, today, mature = list(csv.reader(f))
+            self.assertEqual(len(today), len(header))
+            self.assertEqual(today[9:11], ['T+0', '未到期'])
+            self.assertEqual(mature[9:11], ['T+1', '3.000000%'])
+            self.assertEqual(mature[14:], ['0.0', '2.0', '缺行情', '2'])

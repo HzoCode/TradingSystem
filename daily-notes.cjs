@@ -4,8 +4,9 @@ global.window = {};
 require("./results/market.js");
 const market = window.labMarket;
 const end = market.dates.at(-1);
-const strategies = lab.notes.map(({ id, name }) => ({ id, name, rows: [] }));
-lab.run(market, lab.notes, end, end, (v, date, code, x) => {
+const rules = [lab.seeds[1], ...lab.notes];
+const strategies = rules.map(({ id, name }) => ({ id, name, rows: [] }));
+lab.run(market, rules, end, end, (v, date, code, x) => {
   const rounded = (v, n = 4) => Number(v.toFixed(n));
   strategies[v].rows.push([
     code,

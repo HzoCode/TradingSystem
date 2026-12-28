@@ -16,7 +16,8 @@ const Lab = (() => {
       name: "四日强势反转",
       formula: base + " AND 强势短期",
       parent: "V1",
-      time: "实验示例",
+      time: "每日选股",
+      memo: "满足知行砖型反转的全部条件，且最近四根有效日线收盘价均高于各自的双重 EMA10 短期线。",
       engine: 1,
     },
   ];

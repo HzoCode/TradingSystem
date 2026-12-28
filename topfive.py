@@ -112,3 +112,31 @@ def export(directory, entries):
                              entry['dates'][-1] if n else entry['date'],
                              *map(fmt, entry['poolMean']), *(['未到期']*(WINDOW-n))])
     tmp.replace(directory / 'top5.csv')
+
+
+def export_leaders(directory, bundles):
+    """One line per frozen strategy/date/observation. No historical estimates."""
+    dest = directory / 'top1-live.csv'
+    tmp = dest.with_suffix('.tmp')
+    def fmt(x):
+        return '缺行情' if x is None else f'{x:.6%}'
+
+    with tmp.open('w', encoding='utf-8-sig', newline='') as stream:
+        w = csv.writer(stream)
+        w.writerow(['策略','入选日','第一名代码','名称','评分','入选价','前五实际只数','入选总数',
+                    '观察日','交易日进度','TOP 1','TOP 5等权','全部入选等权','沪深300',
+                    '领先TOP 5(百分点)','领先全部(百分点)','领先沪深300(百分点)','全部有效数'])
+        for group in bundles.values():
+            for b in group['report']['top5']:
+                leader = b['picks'][0]
+                base = [group['scan']['name'], b['date'], leader['code'], leader['name'],
+                        leader['score'], leader['close'], len(b['picks']), b['poolSize']]
+                if not b['dates']:
+                    w.writerow(base+[b['date'], 'T+0']+['未到期']*7+[''])
+                for i, d in enumerate(b['dates']):
+                    first = leader['returns'][i]
+                    others = [b['mean'][i], b['poolMean'][i], b['index'][i]]
+                    gaps = ['缺行情' if first is None or v is None else round(100*(first-v),6)
+                            for v in others]
+                    w.writerow(base+[d, f'T+{i+1}', fmt(first), *map(fmt,others), *gaps, b['poolN'][i]])
+    tmp.replace(dest)

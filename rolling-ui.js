@@ -21,7 +21,7 @@ function rollingPanel() {
       "",
     )}</select><p id="recentRange" style="align-self:center;flex:3">正在计算净值…</p></div>
 <div id="recentRows"></div>
-<details><summary>组合如何计算</summary><p>近 1、3、5、10、20 交易日从同一条 30 交易日净值曲线截取，保留期初持仓。区间胜率按期间平仓交易的完整盈亏计算。30 自然日单独模拟。\n两个 30 日窗口从空仓开始，将本金均分为五份，每天轮到一份。以前一交易日收盘信号为准，下一交易日开盘等额买入，第五个交易日收盘卖出。无信号留现金；买入日缺价跳过，卖出日缺价沿用最近收盘估值，复牌后收盘退出。期末未平仓按收盘计价。\n买卖各扣 0.10% 综合成本。胜率只统计已平仓笔数。最大回撤按每日组合净值计算。曲线统一刻度，虚线是初始净值。基准为同期沪深 300 收盘收益。使用不复权价格，未考虑分红、整手、涨跌停及流动性限制。\n下方同区间回测按单条收盘信号统计，两种结果口径不同。四种笔记策略各自生成盘后名单和 TOP 5。</p></details>
+<details><summary>组合如何计算</summary><p>近 1、3、5、10、20 交易日从同一条 30 交易日净值曲线截取，保留期初持仓。区间胜率按期间平仓交易的完整盈亏计算。30 自然日单独模拟。\n两个 30 日窗口从空仓开始，将本金均分为五份，每天轮到一份。以前一交易日收盘信号为准，下一交易日开盘等额买入，第五个交易日收盘卖出。无信号留现金；买入日缺价跳过，卖出日缺价沿用最近收盘估值，复牌后收盘退出。期末未平仓按收盘计价。\n买卖各扣 0.10% 综合成本。胜率只统计已平仓笔数。最大回撤按每日组合净值计算。曲线统一刻度，虚线是初始净值。基准为同期沪深 300 收盘收益。使用不复权价格，未考虑分红、整手、涨跌停及流动性限制。\n下方同区间回测按单条收盘信号统计，两种结果口径不同。六种内置策略各自生成盘后名单和 TOP 5。</p></details>
 <details><summary>四种策略的笔记出处与量化取舍</summary><p>指标取日线 KDJ（9,3,3），初始 K、D 为 50。黄线、砖型图与原知行公式相同。用 J 低于 13 近似 B1，不判定题材、筹码或主观形态。量比为今日成交量除以前一有成交日的成交量。仅测试入选条件，统一退出。以下窗口、支撑容差与影线阈值为本系统实现假设。</p>
 ${Lab.notes.map((v) => `<p><b>${v.name}</b> · ${v.memo} <a href="https://zknowledge.site/concept/${encodeURIComponent(v.source)}" target="_blank" rel="noopener">查看笔记 ↗</a></p>`).join("")}</details></section>`;
 }
@@ -55,7 +55,7 @@ function paintRolling(market) {
 ${report
   .map((o) => {
     const s = o[group];
-    return `<tr style="${o.id.startsWith("V") ? "background:#f3f6f5" : ""}"><td><b>${esc(o.name)}</b><br><small>${o.id === "V1" ? "生产基线" : o.id === "V2" ? "原有实验" : "笔记策略"}</small></td><td>${line(s.curve)}</td><td>${signed(s.pnl)}</td><td>${(100 * s.excess).toFixed(2)}</td><td>${percent(s.drawdown)}</td><td>${percent(s.win)}</td><td>${s.entries} / ${s.closed}</td><td>${o.today.length}</td></tr>`;
+    return `<tr style="${o.id.startsWith("V") ? "background:#f3f6f5" : ""}"><td><b>${esc(o.name)}</b><br><small>${o.id === "V1" ? "生产基线" : o.id === "V2" ? "强势过滤" : "笔记策略"}</small></td><td>${line(s.curve)}</td><td>${signed(s.pnl)}</td><td>${(100 * s.excess).toFixed(2)}</td><td>${percent(s.drawdown)}</td><td>${percent(s.win)}</td><td>${s.entries} / ${s.closed}</td><td>${o.today.length}</td></tr>`;
   })
   .join(
     "",

@@ -1,5 +1,5 @@
 const allRules = () => [...Lab.seeds, ...Lab.notes, ...(state.versions || [])];
-let chosen = ["V1", ...Lab.notes.map((v) => v.id)],
+let chosen = ["V1", "V2", ...Lab.notes.map((v) => v.id)],
   rangeStart,
   rangeEnd,
   marketLoad;
@@ -59,7 +59,7 @@ function labPage() {
  <details><summary>指标定义与数据检查</summary><p id="coverage"></p>
  <p>每天按信号日收盘价入选，按沪深交易日历观察。同一股票不同日分别计数。周期未满或路径缺少成交记录时剔除，列中分别显示未到期和缺口数。\n收益为每条信号等权平均，胜率按正收益计算。盈亏比为平均盈利除以平均亏损绝对值，任一组为空时显示 —。最大回撤是样本中最深的收盘峰谷回撤。\n每条信号对应同一入选日和退出日的沪深 300 收益。超额为两者收益率之差的均值，以百分点计。不同版本信号分布不同，基准均值也会变化。\n不复权，不含费用、滑点和分红，未模拟次日实际成交。默认留足 30 个交易日，可自行调整入选区间。</p></details>
  </section>
- <section class="box panel"><h2>公式版本库</h2><p>知行砖型反转和四种笔记策略每日独立选股。四日强势反转和自建版本仅用于回测。</p>
+ <section class="box panel"><h2>公式版本库</h2><p>六种内置策略每日独立选股。自建版本仅用于回测。</p>
  ${allRules()
    .map(
      (v) =>

@@ -13,7 +13,7 @@ function topOnePanel() {
  <details><summary>查看逐日第一名及交易结果</summary>
  <div class="controls"><select id="rankName" aria-label="选择策略">${data.rows.map((r, i) => `<option value="${i}">${esc(r.name)}</option>`).join("")}</select><a href="results/top1-detail.csv" class="link" download>下载每日明细</a><a href="results/top1-nav.csv" class="link" download>下载净值</a></div>
  <div class="scroll" style="max-height:380px"><table><thead><tr><th>信号日</th><th>股票</th><th>评分</th><th>状态</th><th>单笔净收益</th><th>来源</th></tr></thead><tbody id="rankDetails"></tbody></table></div></details>
- <details><summary>回测口径及局限</summary><p>各区间从空仓开始，按交易日前一日收盘信号决定买入；同一股票连续入选允许分批持有。无信号的资金留现金。区间末日信号尚未买入。买卖各计 0.10% 成本，未复权、未处理分红或整手。最大回撤、胜率和平仓数均为基础 TOP 1 组合。限制成交仅作敏感性测试。\n同分按代码排序，有真实冻结名单优先使用，缺失时用历史日线和评分规则重建。行业分类参考日见逐日明细，简称以本次回测缓存为准。四日强势反转只用作回测对照。此报告为单次回测，独立于下方每日更新的完整策略组合。</p></details></section>`;
+ <details><summary>回测口径及局限</summary><p>各区间从空仓开始，按交易日前一日收盘信号决定买入；同一股票连续入选允许分批持有。无信号的资金留现金。区间末日信号尚未买入。买卖各计 0.10% 成本，未复权、未处理分红或整手。最大回撤、胜率和平仓数均为基础 TOP 1 组合。限制成交仅作敏感性测试。\n同分按代码排序，有真实冻结名单优先使用，缺失时用历史日线和评分规则重建。行业分类参考日见逐日明细，简称以本次回测缓存为准。历史重建与当日正式跟踪分开。此报告为单次回测，独立于下方每日更新的完整策略组合。</p></details></section>`;
 }
 function setupTopOne() {
   const range = $("#rankWindow"),

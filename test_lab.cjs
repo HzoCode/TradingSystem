@@ -125,7 +125,7 @@ console.log("Portfolio tests passed");
 
 if (global.window?.noteScans) {
   const m = window.labMarket;
-  const reports = portfolio.rolling(lab, m, lab.notes);
+  const reports = portfolio.rolling(lab, m, [lab.seeds[1], ...lab.notes]);
   for (const r of reports) {
     const { scan, report } = window.noteScans[r.id];
     assert.deepEqual(

@@ -221,6 +221,7 @@ def process(path, date, replay_days):
         report['top5'] = topfive.build(path, folder, result, BAR)
         publish(result, folder, report)
         bundles[result['id']] = dict(scan=result, report=report)
+    topfive.export_leaders(directory, bundles)
     tmp = directory / 'latest.tmp'
     tmp.write_text('window.dailyScan=' + json.dumps(primary) + ';\nwindow.tracking='
                    + json.dumps(bundles.pop('base')['report']) + ';\nwindow.noteScans='

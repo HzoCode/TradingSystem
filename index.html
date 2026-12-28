@@ -784,6 +784,38 @@
         font-size: 11px;
       }
     }
+
+    #leaderGrid .currentRule {
+      background: #eaf6f1;
+      box-shadow: inset 3px 0 #087968;
+    }
+    #leaderGrid button {
+      font-weight: 600;
+    }
+    #leaderGrid td,
+    #leaderGrid th {
+      padding: 13px 9px;
+    }
+    .leaderChart {
+      max-width: 850px;
+      margin: 12px auto;
+      text-align: center;
+    }
+    .leaderChart svg {
+      width: 100%;
+    }
+    .leaderChart span {
+      display: inline-block;
+      margin: 0 7px;
+      font-size: 13px;
+    }
+    @media (max-width: 600px) {
+      #topStats .metrics {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+      }
+    }
   </style>
   <header>
     <div>
@@ -812,6 +844,7 @@
       <div class="actions"></div>
     </form>
   </dialog>
+  <script src="leaders.js"></script>
   <script src="topfive.js"></script>
   <script src="review.js"></script>
   <script src="candles.js"></script>
@@ -996,7 +1029,7 @@
       ]
         .map(([k, v]) => `<div><small>${k}</small><h2>${v}</h2></div>`)
         .join("")}</div>
-<details><summary>查看筛选条件和数据口径</summary><p>60、00、30 开头，当天成交量大于零，至少 114 根有效日线。保留 ST 股票。\n${esc(Lab.notes.find((v) => v.id === strategyKey)?.memo || "昨日绿柱、今日红柱，红柱高度至少为绿柱的 2/3。收盘价不低于黄线，双重 EMA10 高于黄线，DIF ≥ 0，上下影线分别不超过振幅的一半。未启用连续 4 天强势条件。")}\n已评分的股票按分数降序排列，同分按代码排列，价格单位为元。更新后刷新页面查看。</p></details>
+<details><summary>查看筛选条件和数据口径</summary><p>60、00、30 开头，当天成交量大于零，至少 114 根有效日线。保留 ST 股票。\n${esc([...Lab.seeds, ...Lab.notes].find((v) => v.id === strategyKey)?.memo || "昨日绿柱、今日红柱，红柱高度至少为绿柱的 2/3。收盘价不低于黄线，双重 EMA10 高于黄线，DIF ≥ 0，上下影线分别不超过振幅的一半。未启用连续 4 天强势条件。")}\n已评分的股票按分数降序排列，同分按代码排列，价格单位为元。更新后刷新页面查看。</p></details>
 ${reviewPanel(data)}<input type="search" id="filter" placeholder="搜索股票代码或简称" aria-label="筛选股票">
 <div id="tickerTools"><div class="stockNav"><button id="prevStock" class="btn" aria-label="上一只">‹</button><select id="ticker" aria-label="切换股票"></select><button id="nextStock" class="btn" aria-label="下一只">›</button></div><small>近 30 个交易日 · 日 K 线 · 不复权</small></div>
 <div id="stockReview"></div><div id="candles"></div>
@@ -1021,12 +1054,13 @@ ${rankedRows(data)
       if (!report)
         return '<section class="box panel">暂无跟踪数据，请在盘后运行 screen.py。</section>';
       return (
+        leaderSection() +
         topSection(report) +
         `<section class="box panel">
 <div class="row"><h2>${esc(strategyName())}</h2><a class="link" href="${dataPath()}tracking.csv" download>导出全部 CSV</a></div>
 <p>统计至 ${dayLabel(report.date)} · 通达信不复权收盘价</p>
 <div class="controls">
-<select id="source" aria-label="信号来源"><option value="live">每日选股（${report.groups.live.length}）</option>${report.top5?.length ? '<option value="best">仅 TOP 5</option>' : ""}${report.groups.replay.length ? '<option value="replay">历史回放（' + report.groups.replay.length + "）</option>" : ""}</select>
+<select id="source" aria-label="信号来源"><option value="live">每日选股（${report.groups.live.length}）</option>${report.top5?.length ? '<option value="first">仅 TOP 1</option><option value="best">仅 TOP 5</option>' : ""}${report.groups.replay.length ? '<option value="replay">历史回放（' + report.groups.replay.length + "）</option>" : ""}</select>
 <select id="batch" aria-label="入选日"></select>
 <input type="search" id="query" placeholder="股票代码或简称" aria-label="股票代码或简称"></div>
 <p id="caption"></p>
@@ -1042,11 +1076,16 @@ ${rankedRows(data)
       const report = selection().report;
       if (!report) return;
       setupTop(report);
+      setupLeaders();
+      const firstIds = new Set(
+        (report.top5 || []).map((b) => b.date + b.picks[0].code),
+      );
       const topIds = new Set(
         (report.top5 || []).flatMap((b) => b.picks.map((p) => b.date + p.code)),
       );
       const groups = {
         ...report.groups,
+        first: report.groups.live.filter(([d, c]) => firstIds.has(d + c)),
         best: report.groups.live.filter(([d, c]) => topIds.has(d + c)),
       };
       let offset = 0,
@@ -1077,7 +1116,7 @@ ${rankedRows(data)
         );
         offset = 0;
         const stats =
-          !day && !q && group !== "best"
+          !day && !q && report.stats[group]
             ? report.stats[group]
             : report.periods.map((_, i) => {
                 const values = rows.map((r) => r[4][i]),
@@ -1093,11 +1132,13 @@ ${rankedRows(data)
                 };
               });
         $("#caption").textContent =
-          (group === "best"
-            ? "每日 TOP 5"
-            : group === "live"
-              ? "每日归档"
-              : "历史回放 · 独立统计") +
+          (group === "first"
+            ? "每日 TOP 1"
+            : group === "best"
+              ? "每日 TOP 5"
+              : group === "live"
+                ? "每日归档"
+                : "历史回放 · 独立统计") +
           " · " +
           rows.length +
           " 条信号" +
