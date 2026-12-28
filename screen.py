@@ -1,6 +1,7 @@
 """盘后筛选。只使用标准库及 curl，按通达信原始日线计算。"""
 import argparse
 import tracking
+import market
 import csv
 import datetime as dt
 import json
@@ -160,6 +161,7 @@ def process(path, date, replay_days):
         add_names(result['rows'])
     report = tracking.build(path, directory, result, replay_days, BAR, SYMBOL, signal)
     publish(result, directory, report)
+    market.snapshot(path, directory, date, BAR, SYMBOL)
 
 
 def main():

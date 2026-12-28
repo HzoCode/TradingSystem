@@ -515,6 +515,89 @@
         flex: none;
       }
     }
+
+    nav {
+      gap: clamp(10px, 2vw, 26px);
+      margin-left: 4%;
+    }
+    @media (max-width: 1040px) {
+      header > div {
+        flex-wrap: wrap;
+        padding-top: 10px;
+      }
+      nav {
+        order: 3;
+        width: 100%;
+        height: 48px;
+        margin: 4px 0 0;
+        justify-content: space-between;
+        gap: 0;
+        overflow: auto;
+      }
+      nav button {
+        font-size: clamp(12px, 3.1vw, 14px);
+        flex: none;
+        padding: 0;
+      }
+    }
+    .options {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 18px 0;
+    }
+    .options label {
+      display: flex;
+      align-items: center;
+      margin: 0;
+      border-radius: 8px;
+      padding: 8px 12px;
+      gap: 8px;
+      background: #f3f5f5;
+      cursor: pointer;
+      overflow-wrap: anywhere;
+    }
+    .options label:has(:checked) {
+      color: #086956;
+      background: #e1f3ed;
+    }
+    .options input {
+      margin: 0;
+      width: auto;
+      accent-color: #087968;
+    }
+    #lab .controls {
+      align-items: flex-end;
+    }
+    #compare {
+      height: 42px;
+    }
+    .axis {
+      height: 9px;
+      position: relative;
+      background: linear-gradient(
+        90deg,
+        #eff3f3 49.5%,
+        #a0b0ab 49.5% 50.5%,
+        #eff3f3 50.5%
+      );
+      min-width: 95px;
+      margin-top: 5px;
+    }
+    .axis i {
+      height: 100%;
+      position: absolute;
+    }
+    .formula {
+      padding: 12px;
+      background: #f5f7f6;
+      font-family: monospace;
+      overflow-wrap: anywhere;
+    }
+    #performance td,
+    #performance th {
+      padding: 10px 8px;
+    }
   </style>
   <header>
     <div>
@@ -543,6 +626,8 @@
       <div class="actions"></div>
     </form>
   </dialog>
+  <script src="lab.js"></script>
+  <script src="lab-ui.js"></script>
   <script src="results/latest.js"></script>
   <script>
     const $ = (s) => document.querySelector(s);
@@ -562,7 +647,14 @@
       colors = ["#098674", "#e6aa4f", "#bac7ce"],
       inks = ["#087968", "#98601b", "#536779"],
       bgs = ["#e4f5ee", "#fff3dc", "#eef2f5"];
-    const tabs = ["组合总览", "策略管理", "变更记录", "盘后选股", "信号跟踪"];
+    const tabs = [
+      "组合总览",
+      "策略管理",
+      "变更记录",
+      "盘后选股",
+      "信号跟踪",
+      "版本回测",
+    ];
     const key = "hzo.portfolio.v1";
     const initial = {
       version: 1,
@@ -579,6 +671,8 @@
     };
     const valid = (d) =>
       d?.version === 1 &&
+      (d.versions === undefined ||
+        (Array.isArray(d.versions) && d.versions.every(Lab.valid))) &&
       Array.isArray(d.weights) &&
       d.weights.length === 2 &&
       d.weights.every((n) => Number.isInteger(n * 10) && n >= 0 && n <= 100) &&
@@ -600,7 +694,13 @@
       );
     let state = initial,
       page =
-        location.hash === "#tracking" ? 4 : location.hash === "#scan" ? 3 : 0,
+        location.hash === "#lab"
+          ? 5
+          : location.hash === "#tracking"
+            ? 4
+            : location.hash === "#scan"
+              ? 3
+              : 0,
       warning = "";
     try {
       const raw = localStorage.getItem(key);
@@ -823,9 +923,10 @@ ${rows.map(([symbol, name, c, ...nums]) => `<tr><td><b>${esc(name || symbol)}</b
         .join("");
       $("main").innerHTML =
         `<div class="row"><h1>${tabs[page]}</h1>${page === 1 ? `<button class="btn primary" data-do="new">${icon("plus")}新建策略</button>` : `<span class="date">${icon("calendar")}${new Date().toLocaleDateString("zh-CN", { year: "numeric", month: "long", day: "numeric", weekday: "short" })}</span>`}</div>
-${page === 4 ? trackingPage() : page === 3 ? daily() : page === 0 ? allocation() + `<div class="row section"><h2>投资策略</h2><button class="link" data-do="tab" data-id="1">管理策略 ${icon("arrow")}</button></div>` + cards() : page === 1 ? '<div class="section">' + cards() + "</div>" : '<section class="box panel">' + (state.history.map((h) => `<details><summary>${esc(h.title)}　<small>${esc(h.time)}</small></summary><p>${esc(h.body)}</p></details>`).join("") || "<p>暂无变更。保存配置或策略后，可在这里回顾调整前后的内容。</p>") + "</section>"}
-<footer>${page >= 3 ? "盘后数据保存在本机 results 目录，更新后请刷新页面。" : warning || "数据仅保存在当前浏览器 · 可通过「数据管理」导出备份"}</footer>`;
+${page === 5 ? labPage() : page === 4 ? trackingPage() : page === 3 ? daily() : page === 0 ? allocation() + `<div class="row section"><h2>投资策略</h2><button class="link" data-do="tab" data-id="1">管理策略 ${icon("arrow")}</button></div>` + cards() : page === 1 ? '<div class="section">' + cards() + "</div>" : '<section class="box panel">' + (state.history.map((h) => `<details><summary>${esc(h.title)}　<small>${esc(h.time)}</small></summary><p>${esc(h.body)}</p></details>`).join("") || "<p>暂无变更。保存配置或策略后，可在这里回顾调整前后的内容。</p>") + "</section>"}
+<footer>${page === 5 ? "自建公式随浏览器 JSON 备份保存，行情快照在本机 results 目录。" : page >= 3 ? "盘后数据保存在本机 results 目录，更新后请刷新页面。" : warning || "数据仅保存在当前浏览器 · 可通过「数据管理」导出备份"}</footer>`;
       if (page === 4) setupTracking();
+      if (page === 5) setupLab();
     }
     const dialog = $("dialog"),
       form = $("form");
@@ -965,7 +1066,7 @@ ${page === 4 ? trackingPage() : page === 3 ? daily() : page === 0 ? allocation()
     function manage() {
       modal(
         "数据管理",
-        '<label>本地备份</label><button type="button" class="btn" id="download">导出 JSON 备份</button><label>从备份恢复<input type="file" accept=".json" required name="file"></label><p>导入会替换当前配置、策略和历史，请先导出备份。备份包含历史标的和策略，请妥善保管。</p>',
+        '<label>本地备份</label><button type="button" class="btn" id="download">导出 JSON 备份</button><label>从备份恢复<input type="file" accept=".json" required name="file"></label><p>导入会替换当前配置、策略、公式版本和历史，请先导出备份。备份包含历史标的和策略，请妥善保管。</p>',
         async (f) => {
           let data;
           try {
@@ -1007,7 +1108,13 @@ ${page === 4 ? trackingPage() : page === 3 ? daily() : page === 0 ? allocation()
           history.replaceState(
             null,
             "",
-            i === 4 ? "#tracking" : i === 3 ? "#scan" : "#home",
+            i === 5
+              ? "#lab"
+              : i === 4
+                ? "#tracking"
+                : i === 3
+                  ? "#scan"
+                  : "#home",
           );
           render();
           break;
