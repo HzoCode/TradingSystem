@@ -1,0 +1,752 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>HZO · 个人交易系统</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    :root {
+      --ink: #192f31;
+      --mute: #657677;
+      --green: #087968;
+      --line: #e2e8e6;
+    }
+    body {
+      margin: 0;
+      background: #f5f7f6;
+      color: var(--ink);
+      font:
+        14px/1.6 -apple-system,
+        BlinkMacSystemFont,
+        "PingFang SC",
+        sans-serif;
+    }
+    button,
+    input,
+    select,
+    textarea {
+      font: inherit;
+      color: inherit;
+    }
+    button {
+      background: none;
+      border: 0;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 0;
+      font-weight: 500;
+    }
+    button:hover {
+      color: var(--green);
+      filter: brightness(0.92);
+    }
+    header {
+      background: white;
+      border-bottom: 1px solid var(--line);
+    }
+    header > div,
+    main {
+      width: min(1120px, 92%);
+      margin: auto;
+    }
+    header > div,
+    .row,
+    .brand,
+    nav,
+    .tools,
+    .label {
+      display: flex;
+      align-items: center;
+    }
+    .row {
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .brand {
+      font-size: 19px;
+      font-weight: 650;
+      gap: 10px;
+      letter-spacing: -0.4px;
+    }
+    nav {
+      gap: 36px;
+      margin-left: 8%;
+      height: 74px;
+    }
+    nav button {
+      height: 100%;
+      color: var(--mute);
+      border-bottom: 3px solid transparent;
+      padding: 3px 3px 0;
+      font-size: 15px;
+    }
+    nav .active {
+      color: var(--green);
+      border-color: currentColor;
+      font-weight: 650;
+    }
+    .tools {
+      margin-left: auto;
+      gap: 24px;
+      color: #516364;
+    }
+    .avatar {
+      border-radius: 50%;
+      width: 35px;
+      height: 35px;
+      display: grid;
+      place-items: center;
+      background: #174b44;
+      color: white;
+      font-weight: 600;
+    }
+    main {
+      padding: 34px 0 70px;
+    }
+    h1,
+    h2,
+    h3,
+    p {
+      margin: 0;
+    }
+    h1 {
+      font-size: 28px;
+      letter-spacing: 0.5px;
+    }
+    h2 {
+      font-size: 19px;
+    }
+    h3 {
+      font-size: 18px;
+    }
+    small,
+    .date,
+    p {
+      color: var(--mute);
+      font-size: 13px;
+    }
+    .date,
+    .label {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .box {
+      background: white;
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      box-shadow: 0 3px 8px #1a473805;
+    }
+    .panel {
+      padding: 24px 30px;
+      margin-top: 20px;
+    }
+    .btn {
+      border: 1px solid #d8e1de;
+      background: white;
+      border-radius: 9px;
+      padding: 8px 15px;
+      font-size: 13px;
+    }
+    .primary,
+    .primary:hover {
+      background: var(--green);
+      color: white;
+      border-color: transparent;
+    }
+    .chart {
+      display: grid;
+      grid-template-columns: 40% 60%;
+      align-items: center;
+      margin: 12px 0 6px;
+    }
+    .ring {
+      position: relative;
+      width: 244px;
+      margin: auto;
+    }
+    .ring svg {
+      display: block;
+      width: 100%;
+    }
+    .center {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      align-content: center;
+      text-align: center;
+    }
+    strong {
+      font:
+        600 44px/1.25 -apple-system,
+        sans-serif;
+      letter-spacing: -1.6px;
+    }
+    .center small {
+      font-size: 14px;
+    }
+    .weights {
+      border-left: 1px solid var(--line);
+      padding: 0 5% 0 10%;
+      display: grid;
+      gap: 27px;
+    }
+    .asset {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+    .icon {
+      display: grid;
+      place-items: center;
+      width: 44px;
+      height: 44px;
+      border-radius: 13px;
+      background: var(--bg);
+      color: var(--color);
+    }
+    .grow {
+      flex: 1;
+      font-weight: 550;
+      font-size: 15px;
+    }
+    .value {
+      font:
+        600 21px -apple-system,
+        sans-serif;
+    }
+    .track {
+      height: 7px;
+      background: #eef2f1;
+      border-radius: 8px;
+      margin-top: 10px;
+    }
+    .track div {
+      background: var(--color);
+      height: 100%;
+      border-radius: inherit;
+    }
+    .section {
+      margin: 30px 0 16px;
+    }
+    .link {
+      color: var(--green);
+      font-size: 14px;
+    }
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 20px;
+    }
+    .card {
+      position: relative;
+      overflow: hidden;
+      padding: 23px 24px;
+      text-align: left;
+      display: block;
+      isolation: isolate;
+      width: 100%;
+    }
+    .card:hover {
+      border-color: #94b8ae;
+      filter: none;
+      box-shadow: 0 5px 14px #21483e0a;
+    }
+    .art {
+      position: absolute;
+      right: 0;
+      bottom: 0;
+      width: 56%;
+      z-index: -1;
+    }
+    .card p {
+      margin: 10px 0 24px;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      max-width: 75%;
+    }
+    .tag {
+      border-radius: 6px;
+      background: var(--bg);
+      color: var(--color);
+      font-size: 12px;
+      padding: 3px 8px;
+      font-weight: 500;
+    }
+    .card .label {
+      gap: 12px;
+    }
+    footer {
+      margin-top: 24px;
+      color: var(--mute);
+      font-size: 12px;
+    }
+    dialog {
+      border: 0;
+      border-radius: 18px;
+      width: min(500px, 94%);
+      padding: 26px;
+      color: inherit;
+    }
+    dialog::backdrop {
+      background: #0e292960;
+      backdrop-filter: blur(3px);
+    }
+    label {
+      display: block;
+      margin: 14px 0;
+      font-weight: 550;
+    }
+    input,
+    textarea,
+    select {
+      display: block;
+      width: 100%;
+      padding: 9px 11px;
+      border: 1px solid #cedad7;
+      border-radius: 8px;
+      background: white;
+      margin-top: 5px;
+      font-weight: 400;
+    }
+    textarea {
+      resize: vertical;
+      min-height: 84px;
+    }
+    .actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+      margin-top: 22px;
+    }
+    .danger,
+    #error {
+      color: #ae453b;
+    }
+    .danger {
+      margin-right: auto;
+    }
+    details {
+      padding: 18px 0;
+      border-bottom: 1px solid var(--line);
+      overflow-wrap: anywhere;
+    }
+    summary {
+      cursor: pointer;
+    }
+    details p {
+      white-space: pre-wrap;
+      margin: 8px 0;
+    }
+    @media (max-width: 760px) {
+      header > div {
+        flex-wrap: wrap;
+        padding-top: 14px;
+      }
+      nav {
+        order: 3;
+        width: 100%;
+        height: 52px;
+        margin: 4px 0 0;
+        justify-content: space-between;
+        gap: 0;
+      }
+      .tools {
+        gap: 14px;
+      }
+      .brand {
+        font-size: 17px;
+      }
+      main {
+        padding-top: 20px;
+      }
+      h1 {
+        font-size: 23px;
+      }
+      .panel,
+      .card {
+        padding: 18px;
+      }
+      .chart,
+      .cards {
+        grid-template-columns: 100%;
+        gap: 16px;
+      }
+      .weights {
+        border: 0;
+        padding: 0;
+        gap: 18px;
+      }
+      .ring {
+        width: 190px;
+      }
+      .date {
+        font-size: 12px;
+      }
+      .btn {
+        padding: 7px 10px;
+      }
+      strong {
+        font-size: 36px;
+      }
+    }
+  </style>
+  <header>
+    <div>
+      <div class="brand">
+        <svg width="35" height="35" viewBox="0 0 36 36">
+          <rect width="36" height="36" rx="10" fill="#087968" />
+          <path d="M7 25V15l5-4v10zm8 3V12l5-4v16z" fill="#9ce0c1" />
+          <path d="M23 23V12l5-4v11z" fill="white" /></svg
+        >HZO 交易系统
+      </div>
+      <nav></nav>
+      <div class="tools">
+        <button id="dataBtn">数据管理</button><span class="avatar">H</span>
+      </div>
+    </div>
+  </header>
+  <main></main>
+  <dialog>
+    <form>
+      <div class="row">
+        <h2></h2>
+        <button type="button" aria-label="关闭" id="closeBtn">✕</button>
+      </div>
+      <div id="fields"></div>
+      <p id="error" role="alert"></p>
+      <div class="actions"></div>
+    </form>
+  </dialog>
+  <script>
+    const $ = (s) => document.querySelector(s);
+    const paths = {
+      db: "M3 5a9 3.5 0 1 0 18 0 9 3.5 0 1 0-18 0M3 5v14a9 3.5 0 0 0 18 0V5M3 12a9 3.5 0 0 0 18 0",
+      calendar: "M4 5h16v16H4zM4 10h16M8 3v4m8-4v4",
+      edit: "M14 5l5 5M4 20l5-1L21 7l-5-5L4 14z",
+      up: "M3 18l7-7 4 4 7-9m-7 0h7v7",
+      bank: "M2 9l10-6 10 6H2zm4 3v6m6-6v6m6-6v6M3 21h18",
+      pie: "M10 3a9 9 0 1 0 11 11H10zM14 2v8h8a9 9 0 0 0-8-8",
+      arrow: "M4 12h16m-6-6 6 6-6 6",
+      plus: "M12 4v16M4 12h16",
+    };
+    const icon = (name, size = 17) =>
+      `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[name]}"/></svg>`;
+    const names = ["权益类投资", "固定收益", "待分配"],
+      colors = ["#098674", "#e6aa4f", "#bac7ce"],
+      inks = ["#087968", "#98601b", "#536779"],
+      bgs = ["#e4f5ee", "#fff3dc", "#eef2f5"];
+    const tabs = ["组合总览", "策略管理", "变更记录"];
+    const key = "hzo.portfolio.v1";
+    const initial = {
+      version: 1,
+      weights: [55, 30],
+      strategies: [0, 1].map((type) => ({
+        type,
+        name: ["权益选标策略", "固收选标策略"][type],
+        market: "",
+        rules: "",
+        targets: "",
+        active: false,
+      })),
+      history: [],
+    };
+    const valid = (d) =>
+      d?.version === 1 &&
+      Array.isArray(d.weights) &&
+      d.weights.length === 2 &&
+      d.weights.every((n) => Number.isInteger(n * 10) && n >= 0 && n <= 100) &&
+      Math.round(d.weights[0] * 10) + Math.round(d.weights[1] * 10) <= 1000 &&
+      Array.isArray(d.strategies) &&
+      d.strategies.every(
+        (s) =>
+          [0, 1].includes(s.type) &&
+          typeof s.active === "boolean" &&
+          ["name", "market", "rules", "targets"].every(
+            (k) => typeof s[k] === "string",
+          ) &&
+          s.name.trim() &&
+          (!s.active || s.rules.trim()),
+      ) &&
+      Array.isArray(d.history) &&
+      d.history.every((h) =>
+        ["time", "title", "body"].every((k) => typeof h[k] === "string"),
+      );
+    let state = initial,
+      page = 0,
+      warning = "";
+    try {
+      const raw = localStorage.getItem(key);
+      if (raw) {
+        const saved = JSON.parse(raw);
+        if (!valid(saved)) throw Error();
+        state = saved;
+      }
+    } catch {
+      warning = "本地数据读取失败，请先检查浏览器存储。";
+    }
+    const esc = (s) =>
+      String(s)
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;");
+    const weights = ([a, b]) => [a, b, (1000 - a * 10 - b * 10) / 10];
+    const theme = (i) => `--color:${inks[i]};--bg:${bgs[i]}`;
+    function allocation() {
+      let offset = 0;
+      const values = weights(state.weights);
+      const arcs = values
+        .map((n, i) => {
+          const start = offset;
+          offset += n;
+          const gap = n === 100 ? 0 : Math.min(0.55, n / 3);
+          return `<circle cx="120" cy="120" r="99" fill="none" stroke="${colors[i]}" stroke-width="29" pathLength="100" stroke-dasharray="${n - gap} 100" stroke-dashoffset="-${start + gap / 2}" transform="rotate(-90 120 120)"><title>${names[i]} ${n}%</title></circle>`;
+        })
+        .join("");
+      return `<section class="box panel"><div class="row"><h2>目标资产配置</h2><button class="btn" data-do="weights">${icon("edit", 15)}调整配置</button></div>
+<div class="chart"><div class="ring"><svg viewBox="0 0 240 240">${arcs}</svg><div class="center"><strong>${(1000 - values[2] * 10) / 10}%</strong><small>已规划比例</small></div></div>
+<div class="weights">${values.map((n, i) => `<div class="asset" style="${theme(i)}"><span class="icon">${icon(["up", "bank", "pie"][i], 23)}</span><div class="grow"><div class="row">${names[i]}<span class="value">${n}%</span></div><div class="track"><div style="width:${n}%;background:${colors[i]}"></div></div></div></div>`).join("")}</div></div></section>`;
+    }
+    function landscape(type, id) {
+      const color = type ? "#d39840" : "#168779";
+      return `<svg class="art" aria-hidden="true" viewBox="0 0 300 154"><defs><linearGradient id="fade${id}"><stop stop-color="white"/><stop offset="1" stop-color="white" stop-opacity="0"/></linearGradient></defs>
+<circle cx="218" cy="63" r="28" fill="${type ? "#ffd789" : "#c8e8dd"}"/>
+<g fill="${color}">
+<path opacity=".17" d="M0 130L68 91 90 99 148 55 180 76 203 71 235 90 300 48V154H0Z"/>
+<path opacity=".28" d="M0 139L78 106 112 111 166 78 195 92 231 82 250 87 300 62V154H0Z"/>
+<path opacity=".44" d="M0 151Q82 97 150 116T300 81V154H0Z"/>
+<path opacity=".66" d="M0 154Q100 154 172 123T300 112V154Z"/>
+<path opacity=".95" d="M132 154Q228 146 300 113V154Z"/></g>
+<path d="M157 39q4-1 7 3 2-5 7-5m4-10q4 0 5 2 2-4 6-4" fill="none" stroke="${color}" stroke-width="1.6"/>
+<rect width="300" height="154" fill="url(#fade${id})"/></svg>`;
+    }
+    function cards() {
+      return (
+        '<div class="cards">' +
+        state.strategies
+          .slice(0, page ? undefined : 2)
+          .map(
+            (
+              s,
+              i,
+            ) => `<button class="box card" style="${theme(s.type)}" data-do="edit" data-id="${i}">${landscape(s.type, i)}
+<div class="label"><h3 style="overflow-wrap:anywhere">${esc(s.name)}</h3><span class="tag" style="flex:none">${s.active ? "启用中" : "草稿"}</span></div>
+<p>${names[s.type]} · ${esc(s.market || "待填写适用行情")}</p><span class="label link" style="color:var(--color)">${s.rules ? "查看策略" : "完善策略"} ${icon("arrow")}</span></button>`,
+          )
+          .join("") +
+        "</div>" +
+        (state.strategies.length ? "" : "<p>暂无策略，可在策略管理中新建。</p>")
+      );
+    }
+    function render() {
+      $("nav").innerHTML = tabs
+        .map(
+          (t, i) =>
+            `<button data-do="tab" data-id="${i}" class="${page === i ? "active" : ""}">${t}</button>`,
+        )
+        .join("");
+      $("main").innerHTML =
+        `<div class="row"><h1>${tabs[page]}</h1>${page === 1 ? `<button class="btn primary" data-do="new">${icon("plus")}新建策略</button>` : `<span class="date">${icon("calendar")}${new Date().toLocaleDateString("zh-CN", { year: "numeric", month: "long", day: "numeric", weekday: "short" })}</span>`}</div>
+${page === 0 ? allocation() + `<div class="row section"><h2>投资策略</h2><button class="link" data-do="tab" data-id="1">管理策略 ${icon("arrow")}</button></div>` + cards() : page === 1 ? '<div class="section">' + cards() + "</div>" : '<section class="box panel">' + (state.history.map((h) => `<details><summary>${esc(h.title)}　<small>${esc(h.time)}</small></summary><p>${esc(h.body)}</p></details>`).join("") || "<p>暂无变更。保存配置或策略后，可在这里回顾调整前后的内容。</p>") + "</section>"}
+<footer>${warning || "数据仅保存在当前浏览器 · 可通过「数据管理」导出备份"}</footer>`;
+    }
+    const dialog = $("dialog"),
+      form = $("form");
+    $("#closeBtn").onclick = () => dialog.close();
+    function modal(title, fields, save, extra = "", action = "保存") {
+      $("dialog h2").textContent = title;
+      $("#fields").innerHTML = fields;
+      $(".actions").innerHTML =
+        extra +
+        '<button type="button" class="btn" id="cancel">取消</button><button class="btn primary">' +
+        action +
+        "</button>";
+      $("#cancel").onclick = () => dialog.close();
+      $("#error").textContent = "";
+      form.onsubmit = async (e) => {
+        e.preventDefault();
+        try {
+          await save(new FormData(form));
+        } catch (err) {
+          $("#error").textContent = err.message;
+        }
+      };
+      dialog.showModal();
+    }
+    function commit(next, title, body) {
+      if (!valid(next)) throw Error("数据格式有误，请检查内容。");
+      next.history.unshift({
+        time: new Date().toLocaleString("zh-CN"),
+        title,
+        body,
+      });
+      try {
+        localStorage.setItem(key, JSON.stringify(next));
+      } catch {
+        throw Error("保存失败，请检查浏览器存储空间或权限。");
+      }
+      state = next;
+      warning = "";
+      dialog.close();
+      render();
+    }
+    const describe = (w) =>
+      weights(w)
+        .map((n, i) => names[i] + " " + n + "%")
+        .join("，");
+    function adjust() {
+      modal(
+        "调整目标配置",
+        state.weights
+          .map(
+            (n, i) =>
+              `<label>${names[i]}（%）<input name="w" type="number" required value="${n}" min="0" max="100" step="0.1"></label>`,
+          )
+          .join("") +
+          '<p id="balance"></p><label>调整原因（选填）<input name="reason"></label>',
+        (f) => {
+          const next = structuredClone(state);
+          next.weights = f.getAll("w").map(Number);
+          if (weights(next.weights)[2] < 0)
+            throw Error("两项合计不能超过 100%。");
+          commit(
+            next,
+            "调整目标配置",
+            "调整前：" +
+              describe(state.weights) +
+              "\n调整后：" +
+              describe(next.weights) +
+              "\n" +
+              f.get("reason"),
+          );
+        },
+      );
+      const update = () => {
+        const n = weights(new FormData(form).getAll("w").map(Number))[2];
+        $("#balance").textContent =
+          n < 0 ? "合计超过 100%" : "待分配 " + n + "%";
+      };
+      $("#fields").oninput = update;
+      update();
+    }
+    const summary = (s) =>
+      [
+        s.name,
+        names[s.type],
+        s.active ? "启用中" : "草稿",
+        "适用行情：" + s.market,
+        "选标规则：" + s.rules,
+        "候选标的：" + s.targets,
+      ].join("\n");
+    function edit(i) {
+      const old = state.strategies[i],
+        s = old || { type: 0, name: "", market: "", rules: "", targets: "" };
+      modal(
+        old ? "编辑策略" : "新建策略",
+        `
+<label>策略名称<input name="name" required value="${esc(s.name)}"></label>
+<label>资产类别<select name="type">${names
+          .slice(0, 2)
+          .map(
+            (n, k) =>
+              `<option value="${k}" ${s.type === k ? "selected" : ""}>${n}</option>`,
+          )
+          .join("")}</select></label>
+<label>适用行情<input name="market" value="${esc(s.market)}" placeholder="记录市场判断与触发条件"></label>
+<label>选标规则<textarea name="rules" placeholder="记录筛选指标、阈值和排除条件">${esc(s.rules)}</textarea></label>
+<label>候选标的<input name="targets" value="${esc(s.targets)}" placeholder="名称或代码，用逗号分隔"></label>
+<label>策略状态<select name="active"><option value="0">草稿</option><option value="1" ${s.active ? "selected" : ""}>启用中</option></select></label>`,
+        (f) => {
+          const item = Object.fromEntries(f);
+          item.type = Number(item.type);
+          item.active = item.active === "1";
+          item.name = item.name.trim();
+          if (!item.name) throw Error("请填写策略名称。");
+          if (item.active && !item.rules.trim())
+            throw Error("启用前请填写选标规则。");
+          const next = structuredClone(state);
+          next.strategies[old ? i : next.strategies.length] = item;
+          commit(
+            next,
+            (old ? "更新策略 · " : "新建策略 · ") + item.name,
+            (old ? "调整前\n" + summary(old) + "\n\n调整后\n" : "") +
+              summary(item),
+          );
+        },
+        old
+          ? '<button type="button" class="danger" id="remove">删除策略</button>'
+          : "",
+      );
+      if (old)
+        $("#remove").onclick = () => {
+          if (!confirm("确认删除这条策略？变更记录会保留原内容。")) return;
+          const next = structuredClone(state);
+          next.strategies.splice(i, 1);
+          commit(next, "删除策略 · " + old.name, summary(old));
+        };
+    }
+    function manage() {
+      modal(
+        "数据管理",
+        '<label>本地备份</label><button type="button" class="btn" id="download">导出 JSON 备份</button><label>从备份恢复<input type="file" accept=".json" required name="file"></label><p>导入会替换当前配置、策略和历史，请先导出备份。备份包含历史标的和策略，请妥善保管。</p>',
+        async (f) => {
+          let data;
+          try {
+            data = JSON.parse(await f.get("file").text());
+            if (!valid(data)) throw Error();
+          } catch {
+            throw Error("无法识别此备份，请选择本系统导出的 JSON 文件。");
+          }
+          if (confirm("确认用备份覆盖当前全部数据？"))
+            commit(data, "导入备份", describe(data.weights));
+        },
+        "",
+        "导入备份",
+      );
+      $("#download").onclick = () => {
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(
+          new Blob([JSON.stringify(state, null, 2)], {
+            type: "application/json",
+          }),
+        );
+        a.download = "hzo-" + Date.now() + ".json";
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      };
+    }
+    $("#dataBtn").prepend(
+      document.createRange().createContextualFragment(icon("db")),
+    );
+    $("#dataBtn").onclick = manage;
+    dialog.onclose = () => ($("#fields").oninput = null);
+    document.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-do]");
+      if (!b) return;
+      const i = Number(b.dataset.id);
+      switch (b.dataset.do) {
+        case "tab":
+          page = i;
+          render();
+          break;
+        case "weights":
+          adjust();
+          break;
+        case "new":
+          edit();
+          break;
+        case "edit":
+          edit(i);
+          break;
+      }
+    });
+    render();
+  </script>
+</html>
