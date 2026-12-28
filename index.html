@@ -396,6 +396,64 @@
         font-size: 36px;
       }
     }
+
+    .metrics {
+      display: flex;
+      justify-content: space-around;
+      text-align: center;
+      background: #f3f8f6;
+      border-radius: 12px;
+      padding: 16px 0;
+      margin-top: 18px;
+    }
+    .metrics h2 {
+      font-size: 24px;
+      color: var(--green);
+    }
+    table {
+      width: 100%;
+      white-space: nowrap;
+      text-align: right;
+      border-collapse: collapse;
+      font-variant-numeric: tabular-nums;
+    }
+    th,
+    td {
+      padding: 12px;
+      border-bottom: 1px solid var(--line);
+    }
+    th {
+      font-weight: 500;
+      color: var(--mute);
+      background: #f7f9f8;
+    }
+    td:first-child,
+    th:first-child {
+      text-align: left;
+    }
+    tbody tr:hover {
+      background: #f2f9f6;
+    }
+    #filter {
+      margin: 18px 0;
+      width: min(300px, 100%);
+    }
+    @media (max-width: 960px) {
+      nav {
+        gap: 12px;
+        margin-left: 3%;
+      }
+    }
+    @media (max-width: 760px) {
+      nav {
+        margin: 4px 0 0;
+        gap: 0;
+      }
+      nav button {
+        font-size: 14px;
+        padding-inline: 0;
+      }
+    }
   </style>
   <header>
     <div>
@@ -424,6 +482,7 @@
       <div class="actions"></div>
     </form>
   </dialog>
+  <script src="results/latest.js"></script>
   <script>
     const $ = (s) => document.querySelector(s);
     const paths = {
@@ -442,7 +501,7 @@
       colors = ["#098674", "#e6aa4f", "#bac7ce"],
       inks = ["#087968", "#98601b", "#536779"],
       bgs = ["#e4f5ee", "#fff3dc", "#eef2f5"];
-    const tabs = ["组合总览", "策略管理", "变更记录"];
+    const tabs = ["组合总览", "策略管理", "变更记录", "盘后选股"];
     const key = "hzo.portfolio.v1";
     const initial = {
       version: 1,
@@ -479,7 +538,7 @@
         ["time", "title", "body"].every((k) => typeof h[k] === "string"),
       );
     let state = initial,
-      page = 0,
+      page = location.hash === "#scan" ? 3 : 0,
       warning = "";
     try {
       const raw = localStorage.getItem(key);
@@ -545,6 +604,42 @@
         (state.strategies.length ? "" : "<p>暂无策略，可在策略管理中新建。</p>")
       );
     }
+    function daily() {
+      const data = window.dailyScan;
+      if (!data)
+        return '<section class="box panel"><h2>知行多空线 · 砖型反转</h2><p>暂无本地结果。盘后运行 python3 screen.py，再刷新本页。</p></section>';
+      const { date, counts, eligible, rows } = data;
+      const total = Object.values(counts).reduce((a, b) => a + b, 0);
+      return `<section class="box panel">
+<div class="row"><h2>知行多空线 · 砖型反转</h2><a class="link" href="results/${date}.csv" download>下载 CSV</a></div>
+<p>日线日期 ${date.slice(0, 4)}-${date.slice(4, 6)}-${date.slice(6)} · 通达信 · 不复权</p>
+<div class="metrics">${[
+        ["当日有成交", total],
+        ["满足历史长度", eligible],
+        ["命中股票", rows.length],
+      ]
+        .map(([k, v]) => `<div><small>${k}</small><h2>${v}</h2></div>`)
+        .join("")}</div>
+<details><summary>查看筛选条件和数据口径</summary><p>60、00、30 开头，当天成交量大于零，至少 114 根有效日线。保留 ST 股票。\n昨日绿柱、今日红柱，红柱高度至少为绿柱的 2/3。收盘价不低于黄线，双重 EMA10 高于黄线，DIF ≥ 0，上下影线分别不超过振幅的一半。未启用连续 4 天强势条件。\n结果按代码排列，价格单位为元。更新后刷新页面查看。</p></details>
+<input type="search" id="filter" placeholder="搜索股票代码或简称" aria-label="筛选股票">
+<div style="overflow:auto"><table><thead><tr>${["股票", "收盘", "黄线", "短期线", "DIF", "红柱高度", "绿柱高度"].map((k) => "<th>" + k + "</th>").join("")}</tr></thead><tbody>
+${rows.map(([symbol, name, c, ...nums]) => `<tr><td><b>${esc(name || symbol)}</b><br><small>${esc(symbol)}</small></td><td>${c.toFixed(2)}</td>${nums.map((n) => "<td>" + n.toFixed(4) + "</td>").join("")}</tr>`).join("")}
+</tbody></table></div><p id="empty" ${rows.length ? "hidden" : ""}>没有匹配的股票</p></section>`;
+    }
+    document.addEventListener("input", (e) => {
+      if (e.target.id !== "filter") return;
+      const key = e.target.value.toLowerCase().replace(/\s/g, "");
+      let count = 0;
+      document.querySelectorAll("tbody tr").forEach((row) => {
+        row.hidden = !row.cells[0].textContent
+          .toLowerCase()
+          .replace(/\s/g, "")
+          .includes(key);
+        if (!row.hidden) count++;
+      });
+      $("#empty").hidden = count > 0;
+    });
+
     function render() {
       $("nav").innerHTML = tabs
         .map(
@@ -554,7 +649,7 @@
         .join("");
       $("main").innerHTML =
         `<div class="row"><h1>${tabs[page]}</h1>${page === 1 ? `<button class="btn primary" data-do="new">${icon("plus")}新建策略</button>` : `<span class="date">${icon("calendar")}${new Date().toLocaleDateString("zh-CN", { year: "numeric", month: "long", day: "numeric", weekday: "short" })}</span>`}</div>
-${page === 0 ? allocation() + `<div class="row section"><h2>投资策略</h2><button class="link" data-do="tab" data-id="1">管理策略 ${icon("arrow")}</button></div>` + cards() : page === 1 ? '<div class="section">' + cards() + "</div>" : '<section class="box panel">' + (state.history.map((h) => `<details><summary>${esc(h.title)}　<small>${esc(h.time)}</small></summary><p>${esc(h.body)}</p></details>`).join("") || "<p>暂无变更。保存配置或策略后，可在这里回顾调整前后的内容。</p>") + "</section>"}
+${page === 3 ? daily() : page === 0 ? allocation() + `<div class="row section"><h2>投资策略</h2><button class="link" data-do="tab" data-id="1">管理策略 ${icon("arrow")}</button></div>` + cards() : page === 1 ? '<div class="section">' + cards() + "</div>" : '<section class="box panel">' + (state.history.map((h) => `<details><summary>${esc(h.title)}　<small>${esc(h.time)}</small></summary><p>${esc(h.body)}</p></details>`).join("") || "<p>暂无变更。保存配置或策略后，可在这里回顾调整前后的内容。</p>") + "</section>"}
 <footer>${warning || "数据仅保存在当前浏览器 · 可通过「数据管理」导出备份"}</footer>`;
     }
     const dialog = $("dialog"),
@@ -734,6 +829,7 @@ ${page === 0 ? allocation() + `<div class="row section"><h2>投资策略</h2><bu
       switch (b.dataset.do) {
         case "tab":
           page = i;
+          history.replaceState(null, "", i === 3 ? "#scan" : "#home");
           render();
           break;
         case "weights":

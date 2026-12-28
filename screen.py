@@ -1,0 +1,173 @@
+"""盘后筛选。只使用标准库及 curl，按通达信原始日线计算。"""
+import argparse
+import csv
+import datetime as dt
+import json
+import re
+import struct
+import subprocess
+import tempfile
+import time
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+BASE = 'https://data.tdx.com.cn/vipdoc/'
+BAR = struct.Struct('<5If2I')
+SYMBOL = re.compile(r'(sh60\d{4}|sz(?:00|30)\d{4})\.day$')
+CST = dt.timezone(dt.timedelta(hours=8))
+
+
+def matches(yellow, short, dif, o, h, low, c, bricks):
+    before, yesterday, today = bricks
+    red, green = today - yesterday, before - yesterday
+    return (green > 0 and red > 0 and red >= green * 2 / 3
+            and c >= yellow and short > yellow and dif >= 0
+            and h > low and h - max(o, c) <= (h - low) / 2
+            and min(o, c) - low <= (h - low) / 2)
+
+
+def signal(bars):
+    if len(bars) < 114:
+        return
+    _, o, h, low, c, _, vol, _ = bars[-1]
+    if vol <= 0 or h <= low:
+        return
+    # Prices in cents. Seed recursive averages with the first valid observation.
+    yellow = sum(sum(b[4] for b in bars[-n:]) / n for n in (14, 28, 57, 114)) / 4
+    if c < yellow:
+        return
+    e10 = short = fast = slow = bars[0][4]
+    for bar in bars[1:]:
+        price = bar[4]
+        e10 += (price - e10) * 2 / 11
+        short += (e10 - short) * 2 / 11
+        fast += (price - fast) * 2 / 13
+        slow += (price - slow) * 2 / 27
+    dif = fast - slow
+    if short <= yellow or dif < 0:
+        return
+    a = b = d = None
+    bricks = []
+    for i, bar in enumerate(bars):
+        window = bars[max(0, i - 3):i + 1]
+        top = max(x[2] for x in window)
+        bottom = min(x[3] for x in window)
+        if top == bottom:
+            # Undefined oscillator input: retain last SMA state.
+            if bricks:
+                bricks.append(bricks[-1])
+            continue
+        v1 = (top - bar[4]) / (top - bottom) * 100 - 90
+        v3 = (bar[4] - bottom) / (top - bottom) * 100
+        a = v1 if a is None else (v1 + 3 * a) / 4
+        b = v3 if b is None else (v3 + 5 * b) / 6
+        d = b if d is None else (b + 5 * d) / 6
+        bricks.append(max(0, (d + 100) - (a + 100) - 4))
+    if len(bricks) >= 3 and matches(yellow, short, dif, o, h, low, c, bricks[-3:]):
+        return [c / 100, round(yellow / 100, 4), round(short / 100, 4),
+                round(dif / 100, 6), round(bricks[-1] - bricks[-2], 4),
+                round(bricks[-3] - bricks[-2], 4)]
+
+
+def scan(path, date):
+    results = []
+    counts = {'60': 0, '00': 0, '30': 0}
+    eligible = 0
+    with zipfile.ZipFile(path) as z:
+        files = {n.replace('\\', '/').split('/')[-1]: n for n in z.namelist()}
+        for index in ('sh000001.day', 'sz399001.day'):
+            if BAR.unpack(z.read(files[index])[-32:])[0] != date:
+                raise ValueError('沪深指数日期与目标日期不符，未更新')
+        for name, path in sorted(files.items()):
+            m = SYMBOL.fullmatch(name)
+            if not m:
+                continue
+            raw = z.read(path)
+            if not raw:
+                continue
+            last = BAR.unpack(raw[-32:])
+            if last[0] != date or not last[6]:
+                continue
+            symbol = m[1]
+            counts[symbol[2:4]] += 1
+            # 600 bars allow > 40 slow EMA time constants of warm-up.
+            bars = [b for b in BAR.iter_unpack(raw[-600 * 32:]) if b[6]]
+            if len(bars) < 114:
+                continue
+            eligible += 1
+            values = signal(bars)
+            if values:
+                results.append([symbol, '', *values])
+    if min(counts.values()) < 500 or sum(counts.values()) < 4000:
+        raise ValueError(f'行情覆盖异常 {counts}，未发布结果')
+    return dict(date=str(date), counts=counts, eligible=eligible, rows=results)
+
+
+def fetch(url, output=None):
+    args = ['curl', '-fsSL', '--connect-timeout', '12', '--max-time',
+            '360' if output else '20', '--retry', '2']
+    if output:
+        args.extend(['-o', str(output)])
+    return subprocess.check_output(args + [url])
+
+
+def add_names(rows):
+    for start in range(0, len(rows), 60):
+        batch = rows[start:start + 60]
+        try:
+            text = fetch('https://qt.gtimg.cn/q=' + ','.join(r[0] for r in batch))
+        except subprocess.CalledProcessError:
+            continue
+        names = dict(re.findall(r'v_(\w+)="\d+~([^~]+)~', text.decode('gb18030', 'replace')))
+        for r in batch:
+            label = names.get(r[0], '')
+            if not label.startswith(('=', '+', '-', '@', '\t', '\r', '\n')):
+                r[1] = label
+
+
+def publish(result, directory):
+    directory.mkdir(exist_ok=True)
+    date = result['date']
+    dest = directory / (date + '.csv')
+    with dest.with_suffix('.tmp').open('w', encoding='utf-8-sig', newline='') as f:
+        writer = csv.writer(f)
+        writer.writerow(['代码', '名称', '收盘', '黄线', '短期线', 'DIF', '红柱高度', '绿柱高度'])
+        writer.writerows(result['rows'])
+    dest.with_suffix('.tmp').replace(dest)
+    tmp = directory / 'latest.tmp'
+    tmp.write_text('window.dailyScan=' + json.dumps(result) + ';', encoding='utf8')
+    tmp.replace(directory / 'latest.js')
+    print(date, result['counts'], '历史充足', result['eligible'], '命中', len(result['rows']), dest)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--zip', type=Path, help='本地 hsjday.zip')
+    parser.add_argument('--date', type=int, help='指定本地包日期 YYYYMMDD')
+    args = parser.parse_args()
+    now = dt.datetime.now(CST)
+    date = int(now.strftime('%Y%m%d'))
+    if args.zip:
+        result = scan(args.zip, args.date or date)
+    else:
+        if args.date:
+            parser.error('--date 需配合 --zip')
+        if now.weekday() >= 5 or now.hour < 15:
+            return print('非工作日或尚未收盘')
+        info = fetch(BASE + '_hsjdayinfo.js?t=' + str(int(time.time()))).decode()
+        stamp = re.search(r'HSJDAY_SOFT_TIME\s*=\s*"(\d{4}-\d\d-\d\d)', info)
+        if not stamp:
+            raise ValueError('无法识别官方更新时间')
+        if stamp[1] != now.date().isoformat():
+            return print('暂无当日日线，可能休市或发布延迟。官方包日期', stamp[1])
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'hsjday.zip'
+            fetch(BASE + 'hsjday.zip', path)
+            result = scan(path, date)
+    add_names(result['rows'])
+    publish(result, ROOT / 'results')
+
+
+if __name__ == '__main__':
+    main()
