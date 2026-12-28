@@ -5,7 +5,7 @@ const Lab = (() => {
   const seeds = [
     {
       id: "V1",
-      name: "原始公式",
+      name: "知行砖型反转",
       formula: base,
       parent: "",
       time: "生产基线",
@@ -13,15 +13,48 @@ const Lab = (() => {
     },
     {
       id: "V2",
-      name: "连续四日强势",
+      name: "四日强势反转",
       formula: base + " AND 强势短期",
       parent: "V1",
       time: "实验示例",
       engine: 1,
     },
   ];
+  // Stable IDs are separate from user-created V3, V4, ... in old backups.
+  const notes = [
+    {
+      id: "pullback",
+      name: "黄线缩量回踩",
+      formula:
+        "J < 13 AND 黄线向上 AND C >= ZXDKX * 0.97 AND C <= ZXDKX * 1.03 AND 量比 < 1",
+      source: "b1建仓波",
+      memo: "取 B1 的 J < 13 和回踩思路。将支撑量化为收盘距黄线不超过 3%，黄线不低于五个有效交易日前，成交量低于前日。",
+    },
+    {
+      id: "surge",
+      name: "低位放量长阳",
+      formula: "放量确认",
+      source: "b2战法",
+      memo: "取 B2 的放量阳线和 J 值回升。此前五根日线至少一次 J < 13，今日 J 上升且低于 55，日涨幅至少 4%，收阳、量增，上影不超过振幅 25%。",
+    },
+    {
+      id: "follow",
+      name: "次日小阳接力",
+      formula: "昨日放量确认 AND 小阳续涨",
+      source: "b3买点",
+      memo: "取 B3 的连续确认。上一交易日满足低位放量长阳，今天收阳且较前收涨幅大于 0、小于 4%，不另设成交量条件。",
+    },
+    {
+      id: "resonance",
+      name: "红砖双线共振",
+      formula:
+        "昨天绿柱 AND 今天红柱 AND DIF > 0 AND DIF > DEA AND 昨日红柱 AND C >= ZXDKX",
+      source: "macd共振战法",
+      memo: "取 MACD 多头与红砖共振。昨天和今天 MACD 柱均为正，今日 DIF 在零轴上，砖型由降转升且收盘不低于黄线。",
+    },
+  ].map((v) => ({ ...v, parent: "", engine: 1, time: "笔记实验" }));
   const fields =
-    "O H L C OPEN HIGH LOW CLOSE ZXDKX ZXDQ DIF 红柱高度 绿柱高度 今天红柱 昨天绿柱 强势短期 上影线比例 下影线比例 黄线达标 高度达标 多头 上影线 下影线 股票代码限制 沪市 深市 创业板 砖型图 DEA MACD".split(
+    "O H L C OPEN HIGH LOW CLOSE ZXDKX ZXDQ DIF 红柱高度 绿柱高度 今天红柱 昨天绿柱 强势短期 上影线比例 下影线比例 黄线达标 高度达标 多头 上影线 下影线 股票代码限制 沪市 深市 创业板 砖型图 DEA MACD J 量比 黄线向上 放量确认 昨日放量确认 小阳续涨 昨日红柱".split(
       " ",
     );
   const ops = {
@@ -83,15 +116,16 @@ const Lab = (() => {
         typeof v.name === "string" &&
         v.name.trim() &&
         typeof v.time === "string" &&
-        /^V[1-9]\d*$/.test(v.parent) &&
-        Number(v.parent.slice(1)) < i + 3 &&
+        (notes.some((n) => n.id === v.parent) ||
+          (/^V[1-9]\d*$/.test(v.parent) &&
+            Number(v.parent.slice(1)) < i + 3)) &&
         !!compile(v.formula)
       );
     } catch {
       return false;
     }
   }
-  const periods = [1, 3, 5, 10, 20];
+  const periods = [1, 3, 5, 10, 20, 30];
   function bucket() {
     return {
       n: 0,
@@ -126,7 +160,14 @@ const Lab = (() => {
     const tests = versions.map((v) => compile(v.formula)),
       stats = versions.map(() => periods.map(bucket));
     const px = new Float64Array(dates.length);
-    for (const [code, a] of stocks) {
+    for (const [code, a, volumes = []] of stocks) {
+      let K = 50,
+        D = 50,
+        J = 50,
+        lowAt = -100,
+        wasSurge = false,
+        wasRed = false;
+      const yellowHistory = new Float64Array(5);
       px.fill(0);
       for (let j = 0; j < a.length; j += 5) if (a[j] >= 0) px[a[j]] = a[j + 4];
       let ema = a[4],
@@ -184,10 +225,44 @@ const Lab = (() => {
           brick = Math.max(0, sd + 100 - (sa + 100) - 4);
         }
         if (sa !== undefined) seen++;
-        if (idx < 0 || dates[idx] < from || j < 565 || h <= l || seen < 3)
-          continue;
+
         const yellow =
           (sums[0] / 14 + sums[1] / 28 + sums[2] / 57 + sums[3] / 114) / 4;
+        const pos = j / 5,
+          vi = volumes.length - a.length / 5 + pos;
+        let high9 = hi,
+          low9 = lo;
+        for (let p = j - 20; p >= Math.max(0, j - 40); p -= 5) {
+          high9 = Math.max(high9, a[p + 2]);
+          low9 = Math.min(low9, a[p + 3]);
+        }
+        const oldJ = J,
+          prior = a[j - 1];
+        if (high9 > low9) {
+          K = (2 * K + (100 * (c - low9)) / (high9 - low9)) / 3;
+          D = (2 * D + K) / 3;
+          J = 3 * K - 2 * D;
+        }
+        x.J = J;
+        x.量比 = vi > 0 ? volumes[vi] / volumes[vi - 1] : NaN;
+        x.黄线向上 = pos >= 118 && yellow >= yellowHistory[pos % 5];
+        yellowHistory[pos % 5] = yellow;
+        x.昨日红柱 = wasRed;
+        wasRed = fast - slow > dea;
+        x.昨日放量确认 = wasSurge && idx >= 1 && a[j - 5] === idx - 1;
+        x.小阳续涨 = c > o && c > prior && c * 100 < prior * 104;
+        x.放量确认 = wasSurge =
+          pos >= 113 &&
+          pos - lowAt <= 5 &&
+          J > oldJ &&
+          J < 55 &&
+          c > o &&
+          c * 100 >= prior * 104 &&
+          x.量比 > 1 &&
+          (h - c) * 4 <= h - l;
+        if (J < 13) lowAt = pos;
+        if (idx < 0 || dates[idx] < from || j < 565 || h <= l || seen < 3)
+          continue;
         x.O = x.OPEN = o / 100;
         x.H = x.HIGH = h / 100;
         x.L = x.LOW = l / 100;
@@ -253,6 +328,6 @@ const Lab = (() => {
     }
     return stats.map((group) => group.map(summarize));
   }
-  return { run, compile, valid, fields, seeds, periods };
+  return { run, compile, valid, fields, seeds, notes, periods };
 })();
 if (typeof module !== "undefined") module.exports = Lab;

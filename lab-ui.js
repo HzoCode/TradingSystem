@@ -1,11 +1,11 @@
-const allRules = () => [...Lab.seeds, ...(state.versions || [])];
-let chosen = ["V1", "V2"],
+const allRules = () => [...Lab.seeds, ...Lab.notes, ...(state.versions || [])];
+let chosen = ["V1", ...Lab.notes.map((v) => v.id)],
   rangeStart,
   rangeEnd,
   marketLoad;
 function forkRule(v) {
   modal(
-    "从 " + v.id + " 创建新版本",
+    "从 " + v.name + " 创建新版本",
     `
  <label>版本名称<input required name="name" maxlength="32" placeholder="填写本次调整目的"></label>
  <label>选股条件 XG<textarea name="formula" maxlength="800" required rows="6">${esc(v.formula)}</textarea></label>
@@ -35,7 +35,7 @@ function forkRule(v) {
       commit(
         next,
         "新增公式 " + id + " · " + name,
-        "来自 " + v.id + "\n" + memo + "\n" + formula,
+        "来自 " + v.name + "\n" + memo + "\n" + formula,
       );
     },
     "",
@@ -43,27 +43,30 @@ function forkRule(v) {
   );
 }
 function labPage() {
-  return `<section class="box panel" id="lab">
- <div class="row"><h2>同区间回测</h2><button class="btn" id="fork">＋ 新建版本</button></div>
+  return (
+    rollingPanel() +
+    `<section class="box panel" id="signalLab">
+ <div class="row"><h2>同区间 · 单条信号回测</h2><button class="btn" id="fork">＋ 新建版本</button></div>
  <div class="options">${allRules()
    .map(
      (v) =>
-       `<label><input type="checkbox" value="${v.id}" ${chosen.includes(v.id) ? "checked" : ""}>${v.id} · ${esc(v.name)}</label>`,
+       `<label><input type="checkbox" value="${v.id}" ${chosen.includes(v.id) ? "checked" : ""}>${esc(v.name)}</label>`,
    )
    .join("")}</div>
  <div class="controls"><label>入选起日<select id="fromDay"></select></label><label>入选止日<select id="toDay"></select></label><button class="btn primary" id="compare" disabled>运行对比</button></div>
  <p id="status" role="status">正在载入本机日线…</p><div id="comparison"></div>
  <details><summary>指标定义与数据检查</summary><p id="coverage"></p>
- <p>每天按信号日收盘价入选，按沪深交易日历观察。同一股票不同日分别计数。周期未满或路径缺少成交记录时剔除，列中分别显示未到期和缺口数。\n收益为每条信号等权平均，胜率按正收益计算。盈亏比为平均盈利除以平均亏损绝对值，任一组为空时显示 —。最大回撤是样本中最深的收盘峰谷回撤。\n每条信号对应同一入选日和退出日的沪深 300 收益。超额为两者收益率之差的均值，以百分点计。不同版本信号分布不同，基准均值也会变化。\n不复权，不含费用、滑点和分红，未模拟次日实际成交。默认留足 20 个交易日，可自行调整入选区间。</p></details>
+ <p>每天按信号日收盘价入选，按沪深交易日历观察。同一股票不同日分别计数。周期未满或路径缺少成交记录时剔除，列中分别显示未到期和缺口数。\n收益为每条信号等权平均，胜率按正收益计算。盈亏比为平均盈利除以平均亏损绝对值，任一组为空时显示 —。最大回撤是样本中最深的收盘峰谷回撤。\n每条信号对应同一入选日和退出日的沪深 300 收益。超额为两者收益率之差的均值，以百分点计。不同版本信号分布不同，基准均值也会变化。\n不复权，不含费用、滑点和分红，未模拟次日实际成交。默认留足 30 个交易日，可自行调整入选区间。</p></details>
  </section>
- <section class="box panel"><h2>公式版本库</h2><p>V1 用于每日盘后选股。修改时另存快照，实验版本只参加回测。</p>
+ <section class="box panel"><h2>公式版本库</h2><p>知行砖型反转用于每日盘后选股。修改时另存快照，实验版本只参加回测。</p>
  ${allRules()
    .map(
      (v) =>
-       `<details><summary>${v.id} · ${esc(v.name)}　<small>${v.parent ? "基于 " + v.parent + " · " : ""}${esc(v.time)}</small></summary><p>${esc(v.memo || "")}</p><p class="formula">${esc(v.formula)}</p><button class="btn" data-fork="${v.id}">基于 ${v.id} 修改</button></details>`,
+       `<details><summary>${esc(v.name)}　<small>${v.parent ? "基于 " + esc(allRules().find((r) => r.id === v.parent)?.name || v.parent) + " · " : ""}${esc(v.time)}</small></summary><p>${esc(v.memo || "")}</p><p class="formula">${esc(v.formula)}</p><button class="btn" data-fork="${v.id}">基于 ${esc(v.name)} 修改</button></details>`,
    )
    .join("")}
- </section>`;
+ </section>`
+  );
 }
 function loadMarket() {
   if (!marketLoad)
@@ -78,7 +81,7 @@ function loadMarket() {
   return marketLoad;
 }
 async function setupLab() {
-  const root = $("#lab"),
+  const root = $("#signalLab"),
     status = $("#status"),
     button = $("#compare"),
     out = $("#comparison");
@@ -98,6 +101,7 @@ async function setupLab() {
       throw Error("行情快照与盘后日期不一致，请重新生成。");
     $("#coverage").textContent =
       `已核对 ${dates.length} 个交易日的上证指数、深证成指日历及沪深 300 双代码收盘价。每日有成交 ${Math.min(...counts)}–${Math.max(...counts)} 只。`;
+    paintRolling(market);
     const opts = dates
       .map((d) => `<option value="${d}">${dayLabel(String(d))}</option>`)
       .join("");
@@ -105,7 +109,7 @@ async function setupLab() {
       end = $("#toDay");
     start.innerHTML = end.innerHTML = opts;
     start.value = rangeStart ?? dates[0];
-    end.value = rangeEnd ?? dates.at(-21);
+    end.value = rangeEnd ?? dates.at(-31);
     function inputs() {
       chosen = Array.from(
         root.querySelectorAll("input:checked"),
@@ -162,7 +166,9 @@ async function setupLab() {
                 content.push([
                   rangeStart,
                   rangeEnd,
-                  v.id,
+                  '"' +
+                    v.name.replace(/^[=+@-]/, "'$&").replaceAll('"', '""') +
+                    '"',
                   "T+" + p,
                   s.n,
                   s.pending,
@@ -198,6 +204,7 @@ async function setupLab() {
     compare();
   } catch (e) {
     status.textContent = e.message;
+    if ($("#recentRange")) $("#recentRange").textContent = e.message;
   }
 }
 function labReport(versions, result) {
@@ -206,7 +213,7 @@ function labReport(versions, result) {
     ...result.flat().map((s) => Math.abs(s.excess)),
   );
   return `<div class="row section"><h3>相对沪深 300 的超额收益</h3><button id="saveReport" class="link">导出 CSV</button></div>
- <div class="scroll"><table id="excess"><thead><tr><th>版本</th>${Lab.periods.map((n) => "<th>T+" + n + "</th>").join("")}</tr></thead><tbody>${versions.map((v, j) => `<tr><td>${v.id}</td>${result[j].map((s) => `<td>${s.n ? (s.excess > 0 ? "+" : "") + (s.excess * 100).toFixed(2) + " pp" : "—"}<div class="axis"><i style="width:${(50 * Math.abs(s.excess)) / span}%;${s.excess > 0 ? "left:50%;background:#be5b43" : "right:50%;background:#087968"}"></i></div></td>`).join("")}</tr>`).join("")}</tbody></table></div>
+ <div class="scroll"><table id="excess"><thead><tr><th>版本</th>${Lab.periods.map((n) => "<th>T+" + n + "</th>").join("")}</tr></thead><tbody>${versions.map((v, j) => `<tr><td>${esc(v.name)}</td>${result[j].map((s) => `<td>${s.n ? (s.excess > 0 ? "+" : "") + (s.excess * 100).toFixed(2) + " pp" : "—"}<div class="axis"><i style="width:${(50 * Math.abs(s.excess)) / span}%;${s.excess > 0 ? "left:50%;background:#be5b43" : "right:50%;background:#087968"}"></i></div></td>`).join("")}</tr>`).join("")}</tbody></table></div>
  <small>中线为零，单位为百分点（pp）。</small>
  <h3 class="section">各周期表现</h3>
  <div class="scroll"><table id="performance"><thead><tr>${["周期", "版本", "有效", "未到期", "缺口", "平均收益", "胜率", "盈亏比", "最大回撤", "沪深 300", "超额 (pp)"].map((k) => "<th>" + k + "</th>").join("")}</tr></thead><tbody>
@@ -215,7 +222,7 @@ function labReport(versions, result) {
      versions
        .map((v, j) => {
          const s = result[j][i];
-         return `<tr ${i % 2 ? 'style="background:#f6f9f8"' : ""}><td>T+${p}</td><td>${v.id}</td><td>${s.n}</td><td>${s.pending}</td><td>${s.gap}</td><td>${signed(s.avg)}</td><td>${percent(s.win)}</td><td>${s.ratio?.toFixed(2) ?? "—"}</td><td>${percent(s.worst)}</td><td>${percent(s.benchmark)}</td><td>${s.n ? (100 * s.excess).toFixed(2) : "—"}</td></tr>`;
+         return `<tr ${i % 2 ? 'style="background:#f6f9f8"' : ""}><td>T+${p}</td><td>${esc(v.name)}</td><td>${s.n}</td><td>${s.pending}</td><td>${s.gap}</td><td>${signed(s.avg)}</td><td>${percent(s.win)}</td><td>${s.ratio?.toFixed(2) ?? "—"}</td><td>${percent(s.worst)}</td><td>${percent(s.benchmark)}</td><td>${s.n ? (100 * s.excess).toFixed(2) : "—"}</td></tr>`;
        })
        .join(""),
    )

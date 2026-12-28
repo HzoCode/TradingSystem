@@ -44,7 +44,8 @@ def snapshot(path, directory, date, bar, symbol, days=120):
                         counts[i] += 1
                         prev = i
                     data.extend([i, o, h, low, close])
-                out.write(json.dumps([m[1], data], separators=(',', ':')) + ',\n')
+                volumes = [b[6] for b in rows[max(0, first-600):]][-days-10:]
+                out.write(json.dumps([m[1], data, volumes], separators=(',', ':')) + ',\n')
             if min(counts[i] for i in range(days)) < 4000:
                 raise ValueError('存在覆盖不足的交易日，未更新回测')
             out.write('],dates:' + json.dumps(dates) + ',hs300:' +

@@ -69,3 +69,56 @@ if (require("node:fs").existsSync(__dirname + "/results/market.js")) {
   assert.equal(expected.size, 0);
 }
 console.log("Version lab tests passed");
+
+const portfolio = require("./returns.js");
+const portfolioMarket = {
+  dates: [1, 2, 3, 4, 5, 6, 7],
+  hs300: [100, 101, 102, 103, 104, 105, 106],
+};
+const prices = new Map([
+  [
+    "a",
+    [
+      null,
+      [100, 101],
+      [105, 106],
+      [107, 108],
+      [109, 110],
+      [110, 120],
+      [100, 50],
+    ],
+  ],
+]);
+const batch = [["a"]];
+const simulation = portfolio.simulate(portfolioMarket, batch, prices, 1, 0);
+near(simulation.pnl, 0.04);
+near(simulation.benchmark, 0.06);
+near(simulation.win, 1);
+assert.equal(simulation.closed, 1);
+near(
+  portfolio.simulate(portfolioMarket, batch, prices, 1).pnl,
+  0.2 * ((1.2 * 0.999) / 1.001 - 1),
+);
+prices.get("a")[5] = null;
+const halt = portfolio.simulate(portfolioMarket, batch, prices, 1, 0);
+near(halt.pnl, -0.1);
+near(halt.curve[5], 1.02);
+prices.get("a")[1] = null;
+assert.equal(portfolio.simulate(portfolioMarket, batch, prices, 1).skipped, 1);
+for (const rule of lab.notes) {
+  assert(lab.compile(rule.formula));
+  assert(
+    lab.valid(
+      {
+        engine: 1,
+        id: "V3",
+        parent: rule.id,
+        name: "复核",
+        time: "now",
+        formula: rule.formula,
+      },
+      0,
+    ),
+  );
+}
+console.log("Portfolio tests passed");
