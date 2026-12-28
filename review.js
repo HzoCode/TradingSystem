@@ -23,7 +23,7 @@ function reviewPanel(data) {
   const names = new Map(data.rows.map(([code, name]) => [code, name]));
   return `<section class="review"><div class="row"><h3>今日重点观察</h3><small>已评分 ${order.length} / ${data.rows.length} · 满分 100 · <a class="link" href="results/scores-${data.date}.csv" download>导出评分</a></small></div>
  <p>沪深 300 今日 ${pctMove(m.b1)}，近五日 ${pctMove(m.b5)}。沪深 ${m.count} 只连续成交样本中，今日上涨占 ${(100 * m.breadth).toFixed(1)}%。${m.breadth < 0.4 ? "上涨面偏窄，关注同行能否跟进。" : m.breadth > 0.6 ? "多数股票上涨，关注个股能否持续跑赢行业。" : "市场分化，关注板块持续性。"}</p>
- <div class="leaders">${order
+ <button class="link" data-do="tab" data-id="4" style="margin-bottom:10px">查看 TOP 5 收益跟踪 →</button><div class="leaders">${order
    .slice(0, 5)
    .map((code) => {
      const r = ratings[code];

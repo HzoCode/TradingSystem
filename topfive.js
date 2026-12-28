@@ -1,0 +1,61 @@
+function topSection(report) {
+  if (!report.top5?.length) return "";
+  return `<section class="box panel" id="topReport">
+ <div class="row"><h2>TOP 5 · 30 日跟踪</h2><a class="link" href="results/top5.csv" download>导出跟踪 CSV</a></div>
+ <div class="controls"><select id="topDate" aria-label="TOP 5 入选批次">${report.top5.map((b, i) => `<option value="${i}">${dayLabel(b.date)} 入选 · ${b.picks.length} 只 · T+${b.dates.length}</option>`).join("")}</select><select id="topDay" aria-label="观察周期"></select></div>
+ <div id="topStats"></div>
+ <details><summary>各批次入选后表现</summary><div class="scroll"><table><thead><tr><th>入选日</th><th>进度</th><th>最新</th><th>T+1</th><th>T+3</th><th>T+5</th><th>T+10</th><th>T+20</th><th>T+30</th></tr></thead>
+ <tbody>${report.top5.map((b) => `<tr><td>${dayLabel(b.date)}</td><td>${b.dates.length} / 30</td><td>${signed(b.mean.at(-1))}</td>${[1, 3, 5, 10, 20, 30].map((n) => `<td>${signed(b.mean[n - 1])}</td>`).join("")}</tr>`).join("")}</tbody></table></div></details>
+ <details><summary>统计口径</summary><p>首日按入选收盘价等权建档，固定名单，不复权、不计交易成本。每个入选批次独立观察 30 个交易日，不叠加收益。观察日有股票缺价时不计算该批次等权收益；全部入选按当日有价格的股票等权计算。\n入选前的涨跌仅用于回顾，按入选日前 30 个自然日（休市取前一交易日）及 30 个交易日的收盘价分别计算，不代表历史选股成绩。</p></details>
+ </section>`;
+}
+function setupTop(report) {
+  const picker = $("#topDate"),
+    period = $("#topDay");
+  if (!picker) return;
+  function draw() {
+    const b = report.top5[+picker.value],
+      k = Number(period.value),
+      started = k >= 0;
+    const value = (x) => (!started ? "—" : x == null ? "缺行情" : signed(x));
+    const diff = (a, c) =>
+      a == null || c == null ? "—" : ((a - c) * 100).toFixed(2) + " 个百分点";
+    const mean = b.mean[k];
+    $("#topStats").innerHTML = `
+ <p>${started ? "观察至 " + dayLabel(b.dates[k]) + " · T+" + (k + 1) + " · 全部入选有效 " + b.poolN[k] + "/" + b.poolSize : "入选当日建档，下一交易日收盘后更新首笔收益。"}</p>
+ <div class="metrics">${[
+   ["入选后等权", mean],
+   ["全部入选", b.poolMean[k]],
+   ["沪深 300", b.index[k]],
+ ]
+   .map(([t, v]) => `<div><small>${t}</small><h2>${value(v)}</h2></div>`)
+   .join("")}</div>
+ ${started ? `<p style="margin-top:10px">相对全部入选 ${diff(mean, b.poolMean[k])} · 相对沪深 300 ${diff(mean, b.index[k])}</p>` : ""}
+ <div class="scroll"><table><thead><tr><th>入选股票</th><th>评分</th><th>入选收盘</th><th>入选后收益</th><th>入选前 30 自然日</th><th>入选前 30 交易日</th></tr></thead>
+ <tbody>${b.picks.map((s, i) => `<tr><td>${i + 1}. ${esc(s.name)} <small>${esc(s.code)}</small></td><td>${s.score.toFixed(1)}</td><td>${s.close.toFixed(2)}</td><td>${value(s.returns[k])}</td><td>${signed(s.past[0])}</td><td>${signed(s.past[1])}</td></tr>`).join("")}
+ ${[
+   ["TOP 5 等权", b.mean, b.past],
+   ["沪深 300", b.index, b.pastIndex],
+ ]
+   .map(
+     ([label, series, past]) =>
+       `<tr style="background:#f4f8f6"><td colspan="3"><b>${label}</b></td><td>${value(series[k])}</td><td>${signed(past[0])}</td><td>${signed(past[1])}</td></tr>`,
+   )
+   .join("")}</tbody></table></div>
+ <p style="margin:10px 0">入选前表现仅作参考。自然日基准 ${dayLabel(b.starts[0])}，交易日基准 ${dayLabel(b.starts[1])}。</p>`;
+  }
+  picker.onchange = () => {
+    const b = report.top5[+picker.value];
+    period.disabled = !b.dates.length;
+    period.innerHTML =
+      b.dates
+        .map(
+          (d, i) => `<option value="${i}">T+${i + 1} · ${dayLabel(d)}</option>`,
+        )
+        .reverse()
+        .join("") || '<option value="-1">等待 T+1 收盘</option>';
+    draw();
+  };
+  period.onchange = draw;
+  picker.onchange();
+}

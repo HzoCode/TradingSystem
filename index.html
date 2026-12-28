@@ -780,6 +780,7 @@
       <div class="actions"></div>
     </form>
   </dialog>
+  <script src="topfive.js"></script>
   <script src="review.js"></script>
   <script src="candles.js"></script>
   <script src="lab.js"></script>
@@ -962,7 +963,9 @@ ${rankedRows(data)
       const report = window.tracking;
       if (!report)
         return '<section class="box panel">暂无跟踪数据，请在盘后运行 screen.py。</section>';
-      return `<section class="box panel">
+      return (
+        topSection(report) +
+        `<section class="box panel">
 <div class="row"><h2>知行多空线 · 砖型反转</h2><a class="link" href="results/tracking.csv" download>导出全部 CSV</a></div>
 <p>统计至 ${dayLabel(report.date)} · 通达信不复权收盘价</p>
 <div class="controls">
@@ -975,11 +978,13 @@ ${rankedRows(data)
 </section>
 <section class="box panel"><div class="row"><h2>信号明细</h2><small>收益率 / 最大回撤</small></div>
 <div class="scroll"><table><thead><tr><th>股票</th><th>入选日</th><th>收盘价</th>${report.periods.map((n) => `<th>T+${n}</th>`).join("")}</tr></thead><tbody id="signals"></tbody></table></div>
-<div class="row" style="margin-top:16px"><button class="btn" id="prev">上一页</button><small id="counter"></small><button class="btn" id="next">下一页</button></div></section>`;
+<div class="row" style="margin-top:16px"><button class="btn" id="prev">上一页</button><small id="counter"></small><button class="btn" id="next">下一页</button></div></section>`
+      );
     }
     function setupTracking() {
       const report = window.tracking;
       if (!report) return;
+      setupTop(report);
       let offset = 0,
         rows = [];
       const size = 30;

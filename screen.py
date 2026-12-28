@@ -3,6 +3,7 @@ import argparse
 import tracking
 import market
 import ranking
+import topfive
 import csv
 import datetime as dt
 import json
@@ -182,6 +183,7 @@ def process(path, date, replay_days):
         add_names(result['rows'])
     report = tracking.build(path, directory, result, replay_days, BAR, SYMBOL, signal)
     ranking.attach(path, result, directory, fetch, BAR)
+    report["top5"] = topfive.build(path, directory, result, BAR)
     publish(result, directory, report)
     market.snapshot(path, directory, date, BAR, SYMBOL)
 
