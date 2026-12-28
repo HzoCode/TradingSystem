@@ -1,7 +1,8 @@
 function setupCandles() {
   const box = $("#candles");
   if (!box) return;
-  const { charts, rows } = window.dailyScan;
+  const { charts } = window.dailyScan,
+    rows = rankedRows(window.dailyScan);
   const table = $("#picks"),
     picker = $("#ticker");
   let visible = rows,
@@ -10,6 +11,7 @@ function setupCandles() {
   const controls = $("#tickerTools");
   function select(code) {
     current = code;
+    reviewDetail(code);
     picker.value = code;
     table
       .querySelectorAll("tr")
@@ -53,6 +55,15 @@ function setupCandles() {
       .join("");
     select(visible.some((v) => v[0] === current) ? current : visible[0]?.[0]);
   }
+  document.querySelectorAll("[data-pick]").forEach(
+    (b) =>
+      (b.onclick = () => {
+        $("#filter").value = "";
+        current = b.dataset.pick;
+        filter();
+        controls.scrollIntoView({ block: "start" });
+      }),
+  );
   picker.onchange = () => select(picker.value);
   function move(dir) {
     select(

@@ -654,6 +654,104 @@
         gap: 4px 9px;
       }
     }
+
+    .review {
+      margin-top: 20px;
+    }
+    .review p {
+      margin: 6px 0 12px;
+    }
+    .leaders {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .leader {
+      display: grid;
+      justify-content: stretch;
+      align-content: start;
+      gap: 4px;
+      text-align: left;
+      padding: 14px 12px;
+      background: #fff9eb;
+      border: 1px solid #eddbac;
+      border-radius: 12px;
+      font-size: 13px;
+    }
+    .leader[aria-pressed="true"] {
+      border-color: #0b8872;
+      background: #edf9f4;
+      box-shadow: inset 0 0 0 1px #0b8872;
+    }
+    .leader strong {
+      font-size: 20px;
+      color: #955b0e;
+      letter-spacing: 0;
+    }
+    .leader small {
+      font-size: 12px;
+    }
+    .leader .row {
+      gap: 4px;
+      font-size: 15px;
+    }
+    .analysisBox {
+      padding: 14px 16px;
+      border-radius: 10px;
+      background: #f5f8f7;
+      margin-bottom: 14px;
+    }
+    .analysisBox p {
+      margin-top: 4px;
+      color: #445b56;
+    }
+    .breakdown {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px 18px;
+      margin: 8px 0;
+      color: #57716a;
+      font-size: 13px;
+    }
+    .breakdown b {
+      color: #09654f;
+    }
+    #picks tr.topFive {
+      background: #fff9eb;
+      box-shadow: inset 3px 0 #d8a13f;
+    }
+    #picks tr.selected {
+      background: #e7f5ef;
+      box-shadow: inset 3px 0 #087968;
+    }
+    .topFive .rating {
+      color: #965809;
+    }
+    @media (max-width: 980px) {
+      .leaders {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+    }
+    @media (max-width: 650px) {
+      .leaders {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 6px;
+      }
+      .leader {
+        padding: 9px 7px;
+        font-size: 12px;
+      }
+      .leader .row {
+        font-size: 13px;
+      }
+      .leader strong {
+        font-size: 16px;
+      }
+      .analysisBox .row {
+        flex-wrap: wrap;
+        gap: 4px;
+      }
+    }
   </style>
   <header>
     <div>
@@ -682,6 +780,7 @@
       <div class="actions"></div>
     </form>
   </dialog>
+  <script src="review.js"></script>
   <script src="candles.js"></script>
   <script src="lab.js"></script>
   <script src="lab-ui.js"></script>
@@ -839,12 +938,17 @@
       ]
         .map(([k, v]) => `<div><small>${k}</small><h2>${v}</h2></div>`)
         .join("")}</div>
-<details><summary>查看筛选条件和数据口径</summary><p>60、00、30 开头，当天成交量大于零，至少 114 根有效日线。保留 ST 股票。\n昨日绿柱、今日红柱，红柱高度至少为绿柱的 2/3。收盘价不低于黄线，双重 EMA10 高于黄线，DIF ≥ 0，上下影线分别不超过振幅的一半。未启用连续 4 天强势条件。\n结果按代码排列，价格单位为元。更新后刷新页面查看。</p></details>
-<input type="search" id="filter" placeholder="搜索股票代码或简称" aria-label="筛选股票">
+<details><summary>查看筛选条件和数据口径</summary><p>60、00、30 开头，当天成交量大于零，至少 114 根有效日线。保留 ST 股票。\n昨日绿柱、今日红柱，红柱高度至少为绿柱的 2/3。收盘价不低于黄线，双重 EMA10 高于黄线，DIF ≥ 0，上下影线分别不超过振幅的一半。未启用连续 4 天强势条件。\n已评分的股票按分数降序排列，同分按代码排列，价格单位为元。更新后刷新页面查看。</p></details>
+${reviewPanel(data)}<input type="search" id="filter" placeholder="搜索股票代码或简称" aria-label="筛选股票">
 <div id="tickerTools"><div class="stockNav"><button id="prevStock" class="btn" aria-label="上一只">‹</button><select id="ticker" aria-label="切换股票"></select><button id="nextStock" class="btn" aria-label="下一只">›</button></div><small>近 30 个交易日 · 日 K 线 · 不复权</small></div>
-<div id="candles"></div>
-<div style="overflow:auto"><table><thead><tr>${["股票", "收盘", "黄线", "短期线", "DIF", "红柱高度", "绿柱高度"].map((k) => "<th>" + k + "</th>").join("")}</tr></thead><tbody id="picks">
-${rows.map(([symbol, name, c, ...nums]) => `<tr data-code="${esc(symbol)}"><td><button style="font-weight:650">${esc(name || symbol)}</button><br><small>${esc(symbol)}</small></td><td>${c.toFixed(2)}</td>${nums.map((n) => "<td>" + n.toFixed(4) + "</td>").join("")}</tr>`).join("")}
+<div id="stockReview"></div><div id="candles"></div>
+<div style="overflow:auto"><table><thead><tr>${["股票", "评分 / 行业", "收盘", "黄线", "短期线", "DIF", "红柱高度", "绿柱高度"].map((k) => "<th>" + k + "</th>").join("")}</tr></thead><tbody id="picks">
+${rankedRows(data)
+  .map(
+    ([symbol, name, c, ...nums]) =>
+      `<tr class="${data.review?.ratings[symbol]?.rank <= 5 ? "topFive" : ""}" data-code="${esc(symbol)}"><td><button style="font-weight:650">${esc(name || symbol)}</button><br><small>${esc(symbol)}</small></td>${scoreCell(data.review?.ratings[symbol])}<td>${c.toFixed(2)}</td>${nums.map((n) => "<td>" + n.toFixed(4) + "</td>").join("")}</tr>`,
+  )
+  .join("")}
 </tbody></table></div><p id="empty" ${rows.length ? "hidden" : ""}>没有匹配的股票</p></section>`;
     }
     const dayLabel = (d) =>
