@@ -44,6 +44,7 @@ function forkRule(v) {
 }
 function labPage() {
   return (
+    topOnePanel() +
     rollingPanel() +
     `<section class="box panel" id="signalLab">
  <div class="row"><h2>同区间 · 单条信号回测</h2><button class="btn" id="fork">＋ 新建版本</button></div>
@@ -81,6 +82,7 @@ function loadMarket() {
   return marketLoad;
 }
 async function setupLab() {
+  setupTopOne();
   const root = $("#signalLab"),
     status = $("#status"),
     button = $("#compare"),

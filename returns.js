@@ -41,7 +41,11 @@ const Portfolio = (() => {
         s.lots = s.lots.filter((lot) => {
           const close = quotes.get(lot.code)[i]?.[1];
           if (close) lot.mark = close;
-          if (i >= lot.entry + 4 && close) {
+          if (
+            i >= lot.entry + 4 &&
+            close &&
+            quotes.get(lot.code)[i][2] !== false
+          ) {
             const proceeds = lot.qty * close * (1 - cost);
             s.cash += proceeds;
             trades.push(proceeds / lot.budget - 1);
