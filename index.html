@@ -752,6 +752,38 @@
         gap: 4px;
       }
     }
+
+    .strategySwitch {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 18px;
+    }
+    .strategySwitch button {
+      padding: 10px 14px;
+      background: #fff;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      flex: auto;
+    }
+    .strategySwitch button[aria-pressed="true"] {
+      color: white;
+      background: #087968;
+      border-color: #087968;
+    }
+    .strategySwitch button[aria-pressed="true"] small {
+      color: #d9fff4;
+    }
+    @media (max-width: 650px) {
+      .strategySwitch button {
+        font-size: 13px;
+        padding: 8px 5px;
+        gap: 5px;
+      }
+      .strategySwitch small {
+        font-size: 11px;
+      }
+    }
   </style>
   <header>
     <div>
@@ -925,14 +957,35 @@
         (state.strategies.length ? "" : "<p>暂无策略，可在策略管理中新建。</p>")
       );
     }
+    const strategies = {
+      base: { scan: window.dailyScan, report: window.tracking },
+      ...window.noteScans,
+    };
+    let strategyKey = "base";
+    const selection = () => strategies[strategyKey];
+    const dataPath = () =>
+      strategyKey === "base" ? "results/" : "results/" + strategyKey + "/";
+    const strategyName = () => selection().scan?.name || "知行砖型反转";
+    function strategySwitch() {
+      return (
+        '<div class="strategySwitch" aria-label="选股策略">' +
+        Object.entries(strategies)
+          .map(
+            ([id, b]) =>
+              `<button aria-pressed="${id === strategyKey}" data-do="strategy" data-key="${id}">${esc(b.scan?.name || "知行砖型反转")} <small>${b.scan?.rows.length ?? 0} 只</small></button>`,
+          )
+          .join("") +
+        "</div>"
+      );
+    }
     function daily() {
-      const data = window.dailyScan;
+      const data = selection().scan;
       if (!data)
         return '<section class="box panel"><h2>知行多空线 · 砖型反转</h2><p>暂无本地结果。盘后运行 python3 screen.py，再刷新本页。</p></section>';
       const { date, counts, eligible, rows } = data;
       const total = Object.values(counts).reduce((a, b) => a + b, 0);
       return `<section class="box panel">
-<div class="row"><h2>知行多空线 · 砖型反转</h2><a class="link" href="results/${date}.csv" download>下载 CSV</a></div>
+<div class="row"><h2>${esc(strategyName())}</h2><a class="link" href="${dataPath()}${date}.csv" download>下载 CSV</a></div>
 <p>日线日期 ${date.slice(0, 4)}-${date.slice(4, 6)}-${date.slice(6)} · 通达信 · 不复权</p>
 <div class="metrics">${[
         ["当日有成交", total],
@@ -941,7 +994,7 @@
       ]
         .map(([k, v]) => `<div><small>${k}</small><h2>${v}</h2></div>`)
         .join("")}</div>
-<details><summary>查看筛选条件和数据口径</summary><p>60、00、30 开头，当天成交量大于零，至少 114 根有效日线。保留 ST 股票。\n昨日绿柱、今日红柱，红柱高度至少为绿柱的 2/3。收盘价不低于黄线，双重 EMA10 高于黄线，DIF ≥ 0，上下影线分别不超过振幅的一半。未启用连续 4 天强势条件。\n已评分的股票按分数降序排列，同分按代码排列，价格单位为元。更新后刷新页面查看。</p></details>
+<details><summary>查看筛选条件和数据口径</summary><p>60、00、30 开头，当天成交量大于零，至少 114 根有效日线。保留 ST 股票。\n${esc(Lab.notes.find((v) => v.id === strategyKey)?.memo || "昨日绿柱、今日红柱，红柱高度至少为绿柱的 2/3。收盘价不低于黄线，双重 EMA10 高于黄线，DIF ≥ 0，上下影线分别不超过振幅的一半。未启用连续 4 天强势条件。")}\n已评分的股票按分数降序排列，同分按代码排列，价格单位为元。更新后刷新页面查看。</p></details>
 ${reviewPanel(data)}<input type="search" id="filter" placeholder="搜索股票代码或简称" aria-label="筛选股票">
 <div id="tickerTools"><div class="stockNav"><button id="prevStock" class="btn" aria-label="上一只">‹</button><select id="ticker" aria-label="切换股票"></select><button id="nextStock" class="btn" aria-label="下一只">›</button></div><small>近 30 个交易日 · 日 K 线 · 不复权</small></div>
 <div id="stockReview"></div><div id="candles"></div>
@@ -962,16 +1015,16 @@ ${rankedRows(data)
         ? "—"
         : `<b style="color:${v > 0 ? "#b44937" : v < 0 ? "#087968" : "inherit"}">${v > 0 ? "+" : ""}${percent(v)}</b>`;
     function trackingPage() {
-      const report = window.tracking;
+      const report = selection().report;
       if (!report)
         return '<section class="box panel">暂无跟踪数据，请在盘后运行 screen.py。</section>';
       return (
         topSection(report) +
         `<section class="box panel">
-<div class="row"><h2>知行多空线 · 砖型反转</h2><a class="link" href="results/tracking.csv" download>导出全部 CSV</a></div>
+<div class="row"><h2>${esc(strategyName())}</h2><a class="link" href="${dataPath()}tracking.csv" download>导出全部 CSV</a></div>
 <p>统计至 ${dayLabel(report.date)} · 通达信不复权收盘价</p>
 <div class="controls">
-<select id="source" aria-label="信号来源"><option value="live">每日选股（${report.groups.live.length}）</option><option value="replay">历史回放（${report.groups.replay.length}）</option></select>
+<select id="source" aria-label="信号来源"><option value="live">每日选股（${report.groups.live.length}）</option>${report.top5?.length ? '<option value="best">仅 TOP 5</option>' : ""}${report.groups.replay.length ? '<option value="replay">历史回放（' + report.groups.replay.length + "）</option>" : ""}</select>
 <select id="batch" aria-label="入选日"></select>
 <input type="search" id="query" placeholder="股票代码或简称" aria-label="股票代码或简称"></div>
 <p id="caption"></p>
@@ -984,9 +1037,16 @@ ${rankedRows(data)
       );
     }
     function setupTracking() {
-      const report = window.tracking;
+      const report = selection().report;
       if (!report) return;
       setupTop(report);
+      const topIds = new Set(
+        (report.top5 || []).flatMap((b) => b.picks.map((p) => b.date + p.code)),
+      );
+      const groups = {
+        ...report.groups,
+        best: report.groups.live.filter(([d, c]) => topIds.has(d + c)),
+      };
       let offset = 0,
         rows = [];
       const size = 30;
@@ -1008,14 +1068,14 @@ ${rankedRows(data)
         const group = $("#source").value,
           day = $("#batch").value,
           q = $("#query").value.toLowerCase().replace(/\s/g, "");
-        rows = report.groups[group].filter(
+        rows = groups[group].filter(
           ([d, c, n]) =>
             (!day || d === day) &&
             (c + n).toLowerCase().replace(/\s/g, "").includes(q),
         );
         offset = 0;
         const stats =
-          !day && !q
+          !day && !q && group !== "best"
             ? report.stats[group]
             : report.periods.map((_, i) => {
                 const values = rows.map((r) => r[4][i]),
@@ -1031,16 +1091,18 @@ ${rankedRows(data)
                 };
               });
         $("#caption").textContent =
-          (group === "live" ? "每日归档" : "历史回放 · 独立统计") +
+          (group === "best"
+            ? "每日 TOP 5"
+            : group === "live"
+              ? "每日归档"
+              : "历史回放 · 独立统计") +
           " · " +
           rows.length +
           " 条信号" +
           (rows.length
             ? " · " + dayLabel(rows.at(-1)[0]) + " 至 " + dayLabel(rows[0][0])
             : "") +
-          (rows.length && !stats[0].n
-            ? " · 暂无有效样本，可切换至历史回放"
-            : "");
+          (rows.length && !stats[0].n ? " · 暂无有效样本" : "");
         $("#summary").innerHTML = stats
           .map(
             (s, i) =>
@@ -1053,7 +1115,7 @@ ${rankedRows(data)
         $("#query").value = "";
         $("#batch").innerHTML =
           '<option value="">全部入选日</option>' +
-          [...new Set(report.groups[$("#source").value].map((r) => r[0]))]
+          [...new Set(groups[$("#source").value].map((r) => r[0]))]
             .map((d) => `<option value="${d}">${dayLabel(d)}</option>`)
             .join("");
         update();
@@ -1079,7 +1141,7 @@ ${rankedRows(data)
         .join("");
       $("main").innerHTML =
         `<div class="row"><h1>${tabs[page]}</h1>${page === 1 ? `<button class="btn primary" data-do="new">${icon("plus")}新建策略</button>` : `<span class="date">${icon("calendar")}${new Date().toLocaleDateString("zh-CN", { year: "numeric", month: "long", day: "numeric", weekday: "short" })}</span>`}</div>
-${page === 5 ? labPage() : page === 4 ? trackingPage() : page === 3 ? daily() : page === 0 ? allocation() + `<div class="row section"><h2>投资策略</h2><button class="link" data-do="tab" data-id="1">管理策略 ${icon("arrow")}</button></div>` + cards() : page === 1 ? '<div class="section">' + cards() + "</div>" : '<section class="box panel">' + (state.history.map((h) => `<details><summary>${esc(h.title)}　<small>${esc(h.time)}</small></summary><p>${esc(h.body)}</p></details>`).join("") || "<p>暂无变更。保存配置或策略后，可在这里回顾调整前后的内容。</p>") + "</section>"}
+${[3, 4].includes(page) ? strategySwitch() : ""}${page === 5 ? labPage() : page === 4 ? trackingPage() : page === 3 ? daily() : page === 0 ? allocation() + `<div class="row section"><h2>投资策略</h2><button class="link" data-do="tab" data-id="1">管理策略 ${icon("arrow")}</button></div>` + cards() : page === 1 ? '<div class="section">' + cards() + "</div>" : '<section class="box panel">' + (state.history.map((h) => `<details><summary>${esc(h.title)}　<small>${esc(h.time)}</small></summary><p>${esc(h.body)}</p></details>`).join("") || "<p>暂无变更。保存配置或策略后，可在这里回顾调整前后的内容。</p>") + "</section>"}
 <footer>${page === 5 ? "自建公式随浏览器 JSON 备份保存，行情快照在本机 results 目录。" : page >= 3 ? "盘后数据保存在本机 results 目录，更新后请刷新页面。" : warning || "数据仅保存在当前浏览器 · 可通过「数据管理」导出备份"}</footer>`;
       if (page === 3) setupCandles();
       if (page === 4) setupTracking();
@@ -1260,6 +1322,10 @@ ${page === 5 ? labPage() : page === 4 ? trackingPage() : page === 3 ? daily() : 
       if (!b) return;
       const i = Number(b.dataset.id);
       switch (b.dataset.do) {
+        case "strategy":
+          strategyKey = b.dataset.key;
+          render();
+          break;
         case "tab":
           page = i;
           history.replaceState(

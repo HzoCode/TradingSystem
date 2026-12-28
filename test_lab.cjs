@@ -122,3 +122,33 @@ for (const rule of lab.notes) {
   );
 }
 console.log("Portfolio tests passed");
+
+if (global.window?.noteScans) {
+  const m = window.labMarket;
+  const reports = portfolio.rolling(lab, m, lab.notes);
+  for (const r of reports) {
+    const { scan, report } = window.noteScans[r.id];
+    assert.deepEqual(
+      r.today,
+      scan.rows.map((x) => x[0]),
+    );
+    assert.deepEqual(
+      report.groups.live.filter((x) => x[0] === scan.date).map((x) => x[1]),
+      r.today,
+    );
+    if (scan.review?.order.length) {
+      assert.equal(report.top5[0].date, scan.date);
+      assert.deepEqual(
+        report.top5[0].picks.map((x) => x.code),
+        scan.review.order.slice(0, 5),
+      );
+    }
+    for (const n of [1, 3, 5, 10, 20]) {
+      const stats = r["d" + n];
+      near(stats.pnl, r.trading.curve.at(-1) / r.trading.curve.at(-1 - n) - 1);
+      near(stats.benchmark, m.hs300.at(-1) / m.hs300.at(-1 - n) - 1);
+      assert.equal(stats.curve.length, n + 1);
+    }
+  }
+  console.log("Strategy reports and trailing returns passed");
+}

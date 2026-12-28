@@ -20,3 +20,17 @@ class RankingTests(unittest.TestCase):
                            evaluate(row, bars, [(-1, -3)]*3, market)['parts'][1])
         row[1] = '*ST测试'
         self.assertAlmostEqual(item['score']-evaluate(row, bars, strong, market)['score'], 20)
+
+    def test_subset_and_missing_reversal(self):
+        from ranking import subset
+        review = dict(market={}, order=['a','b','c'], ratings={
+            'a':dict(rank=1),'b':dict(rank=2),'c':dict(rank=3)})
+        group = subset(review, [['c'], ['b']])
+        self.assertEqual(group['order'], ['b','c'])
+        self.assertEqual(group['ratings']['b']['rank'],1)
+        self.assertEqual(review['ratings']['b']['rank'],2)
+        self.assertEqual(subset(review, [])['order'], [])
+        bars = [['', 9, 10, 8, 10, 500]] * 30
+        stock = evaluate(['a','测试',10,10,10,0,1,0], bars, [(1,1)] * 3,
+                         dict(returns={'a':[1,1]},points=10,b5=1))
+        self.assertIsNone(stock['recovery'])

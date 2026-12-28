@@ -66,11 +66,12 @@ def evaluate(row, bars, peers, market):
         peak = max(peak, bar[4])
         dd = max(dd, (1 - bar[4] / peak) * 100)
     flag = 'ST' in name.upper() or '退' in name
+    recovery = red / green if green > 0 and red > 0 else None
     parts = [
         market['points'],
         8*ramp(med1, -1, 1) + 10*ramp(med5-market['b5'], -3, 3) + 7*breadth,
         8*ramp(d1-med1, -2, 3) + 12*ramp(d5-market['b5'], -5, 6),
-        7*strength + 6*ramp(vr, .6, 1.8) + 6*ramp(red/green, 2/3, 2) + 6*ramp(edge, -2, 2),
+        7*strength + 6*ramp(vr, .6, 1.8) + 6*ramp(recovery or 0, 2/3, 2) + 6*ramp(edge, -2, 2),
         8*(1-ramp(dd, 4, 16)) + 7*(1-ramp(stretch, 5, 18)),
     ]
     parts = [round(x, 1) for x in parts]
@@ -96,7 +97,7 @@ def evaluate(row, bars, peers, market):
         risk.append(f'距短期线 {edge:.1f}%，关注回踩时能否守住')
     return dict(score=score, parts=parts, peers=len(peers), med1=med1, med5=med5,
                 breadth=breadth, d1=d1, d5=d5, volume=vr, strength=strength,
-                edge=edge, dd=dd, stretch=stretch, recovery=red/green,
+                edge=edge, dd=dd, stretch=stretch, recovery=recovery,
                 risk='；'.join(risk))
 
 
@@ -151,15 +152,27 @@ def review(path, result, sectors, bar):
     return dict(market=market, ratings=ratings, order=order)
 
 
-def attach(path, result, directory, fetch, bar):
+def subset(review_data, rows):
+    codes = {r[0] for r in rows}
+    order = [c for c in review_data['order'] if c in codes]
+    ratings = {c: dict(review_data['ratings'][c], rank=i)
+               for i, c in enumerate(order, 1)}
+    return dict(market=review_data['market'], ratings=ratings, order=order)
+
+
+def attach_all(path, results, directory, fetch, bar):
+    # Evaluate each unique symbol once, with exactly the same peers and weights.
     try:
-        sectors = industries(fetch, directory, result['date'])
-        result['review'] = review(path, result, sectors, bar)
-        export(result, directory)
-        print('盘后评分', result['review']['order'][:5])
+        sectors = industries(fetch, directory, results[0]['date'])
+        rows = {r[0]: r for group in reversed(results) for r in group['rows']}
+        charts = {c: data for group in results for c, data in group['charts'].items()}
+        combined = review(path, dict(date=results[0]['date'], rows=list(rows.values()),
+                                     charts=charts), sectors, bar)
     except (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError) as exc:
-        result.pop('review', None)
         print('评分不可用，保留原始选股：', exc)
+        return
+    for result in results:
+        result['review'] = subset(combined, result['rows'])
 
 
 def export(result, directory):

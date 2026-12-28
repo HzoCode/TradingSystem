@@ -287,7 +287,7 @@ const Lab = (() => {
         x.高度达标 = x.红柱高度 >= (x.绿柱高度 * 2) / 3;
         for (let v = 0; v < tests.length; v++) {
           if (!tests[v](x)) continue;
-          if (onHit) onHit(v, dates[idx], code);
+          if (onHit) onHit(v, dates[idx], code, x);
           let peak = c,
             dd = 0,
             gap = false,

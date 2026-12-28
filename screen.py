@@ -1,4 +1,4 @@
-"""盘后筛选。只使用标准库及 curl，按通达信原始日线计算。"""
+"""盘后筛选。使用标准库、Node.js 和 curl，按通达信原始日线计算。"""
 import argparse
 import tracking
 import market
@@ -159,33 +159,73 @@ def publish(result, directory, report):
         writer.writerow(['代码', '名称', '收盘', '黄线', '短期线', 'DIF', '红柱高度', '绿柱高度'])
         writer.writerows(result['rows'])
     dest.with_suffix('.tmp').replace(dest)
-    tmp = directory / 'latest.tmp'
     tracking.export(report, directory)
-    tmp.write_text('window.dailyScan=' + json.dumps(result) + ';\nwindow.tracking='
-                   + json.dumps(report) + ';', encoding='utf8')
-    tmp.replace(directory / 'latest.js')
-    print(date, result['counts'], '历史充足', result['eligible'], '命中', len(result['rows']), dest)
+    if 'review' in result:
+        ranking.export(result, directory)
+    top = result.get('review', {}).get('order', [])[:5]
+    print(date, result['name'], '命中', len(result['rows']), 'TOP 5', top)
+
+
+def prepare(path, primary, directory):
+    snapshot = json.loads(subprocess.check_output(['node', str(ROOT / 'daily-notes.cjs')]))
+    if snapshot['date'] != primary['date']:
+        raise ValueError('策略与日线快照日期不符')
+    primary.update(id='base', name='知行砖型反转')
+    groups = [primary]
+    charts = primary['charts'].copy()
+    names = {}
+    with zipfile.ZipFile(path) as z:
+        files = {n.replace(chr(92), '/').split('/')[-1]: n for n in z.namelist()}
+        for group in snapshot['strategies']:
+            group.update(date=primary['date'], counts=primary['counts'],
+                         eligible=primary['eligible'], charts={})
+            for row in group['rows']:
+                code = row[0]
+                if code not in charts:
+                    raw = z.read(files[code + '.day'])
+                    bars = [b for b in BAR.iter_unpack(raw[-600 * BAR.size:]) if b[6]]
+                    charts[code] = chart_bars(bars)
+                group['charts'][code] = charts[code]
+            groups.append(group)
+    for result in groups:
+        folder = directory if result is primary else directory / result['id']
+        folder.mkdir(exist_ok=True)
+        dest = folder / (result['date'] + '.csv')
+        if dest.exists():
+            with dest.open(encoding='utf-8-sig', newline='') as f:
+                saved = list(csv.reader(f))[1:]
+            if [(r[0], float(r[2])) for r in saved] != [(r[0], r[2]) for r in result['rows']]:
+                raise ValueError(f'{dest} 同日信号与归档不一致，请检查策略版本')
+            names.update({r[0]: r[1] for r in saved if r[1]})
+    missing = [[code, ''] for code in charts if code not in names]
+    add_names(missing)
+    names.update(missing)
+    for result in groups:
+        for row in result['rows']:
+            row[1] = names[row[0]]
+    return groups
 
 
 def process(path, date, replay_days):
-    result = scan(path, date)
+    primary = scan(path, date)
     directory = ROOT / 'results'
     directory.mkdir(exist_ok=True)
-    dest = directory / (str(date) + '.csv')
-    if dest.exists():
-        with dest.open(encoding='utf-8-sig', newline='') as f:
-            saved = list(csv.reader(f))[1:]
-        if [(r[0], float(r[2])) for r in saved] != [(r[0], r[2]) for r in result['rows']]:
-            raise ValueError('同日信号与归档不一致，请检查策略版本')
-        for r, old in zip(result['rows'], saved):
-            r[1] = old[1]
-    else:
-        add_names(result['rows'])
-    report = tracking.build(path, directory, result, replay_days, BAR, SYMBOL, signal)
-    ranking.attach(path, result, directory, fetch, BAR)
-    report["top5"] = topfive.build(path, directory, result, BAR)
-    publish(result, directory, report)
     market.snapshot(path, directory, date, BAR, SYMBOL)
+    groups = prepare(path, primary, directory)
+    ranking.attach_all(path, groups, directory, fetch, BAR)
+    bundles = {}
+    for result in groups:
+        folder = directory if result is primary else directory / result['id']
+        report = tracking.build(path, folder, result, replay_days if result is primary else 0,
+                                BAR, SYMBOL, signal)
+        report['top5'] = topfive.build(path, folder, result, BAR)
+        publish(result, folder, report)
+        bundles[result['id']] = dict(scan=result, report=report)
+    tmp = directory / 'latest.tmp'
+    tmp.write_text('window.dailyScan=' + json.dumps(primary) + ';\nwindow.tracking='
+                   + json.dumps(bundles.pop('base')['report']) + ';\nwindow.noteScans='
+                   + json.dumps(bundles) + ';', encoding='utf8')
+    tmp.replace(directory / 'latest.js')
 
 
 def main():

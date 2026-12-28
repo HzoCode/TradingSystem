@@ -5,6 +5,7 @@ const Portfolio = (() => {
     const sleeves = Array.from({ length: 5 }, () => ({ cash: 0.2, lots: [] }));
     const curve = [1],
       trades = [];
+    const daily = [];
     let drawdown = 0,
       peak = 1,
       skipped = 0,
@@ -51,9 +52,45 @@ const Portfolio = (() => {
         });
         equity += s.cash;
       }
+      daily.push({ entries, closed: trades.length, skipped, active });
       curve.push(equity);
       peak = Math.max(peak, equity);
       drawdown = Math.min(drawdown, equity / peak - 1);
+    }
+    const windows = {};
+    if (curve.length === 31) {
+      for (const n of [1, 3, 5, 10, 20]) {
+        const first = 30 - n,
+          prior = daily[first - 1];
+        const values = curve.slice(first).map((v) => v / curve[first]);
+        const recentTrades = trades.slice(prior.closed);
+        const ret = values.at(-1) - 1;
+        const bm = hs300.at(-1) / hs300.at(-1 - n) - 1;
+        let running = 1,
+          dd = 0;
+        for (const val of values) {
+          running = Math.max(running, val);
+          dd = Math.min(dd, val / running - 1);
+        }
+        windows["d" + n] = {
+          start: dates.at(-n),
+          base: dates.at(-1 - n),
+          end: dates.at(-1),
+          days: n,
+          pnl: ret,
+          benchmark: bm,
+          excess: ret - bm,
+          drawdown: dd,
+          entries: entries - prior.entries,
+          closed: recentTrades.length,
+          skipped: skipped - prior.skipped,
+          active: active - prior.active,
+          win: recentTrades.length
+            ? recentTrades.filter((x) => x > 0).length / recentTrades.length
+            : null,
+          curve: values,
+        };
+      }
     }
     const pnl = curve.at(-1) - 1,
       benchmark = hs300.at(-1) / hs300[start - 1] - 1;
@@ -74,6 +111,7 @@ const Portfolio = (() => {
         ? trades.filter((x) => x > 0).length / trades.length
         : null,
       curve,
+      windows,
     };
   }
   function rolling(lab, market, rules) {
@@ -115,13 +153,17 @@ const Portfolio = (() => {
         series[a[j]] = [a[j + 1], a[j + 4]];
       quotes.set(code, series);
     }
-    return rules.map((v, i) => ({
-      name: v.name,
-      id: v.id,
-      today: book[i].at(dates.length - 1) || [],
-      calendar: simulate(market, book[i], quotes, natural),
-      trading: simulate(market, book[i], quotes, start),
-    }));
+    return rules.map((v, i) => {
+      const trading = simulate(market, book[i], quotes, start);
+      return {
+        name: v.name,
+        id: v.id,
+        today: book[i].at(dates.length - 1) || [],
+        calendar: simulate(market, book[i], quotes, natural),
+        trading,
+        ...trading.windows,
+      };
+    });
   }
   return { simulate, rolling };
 })();

@@ -21,7 +21,7 @@ function reviewPanel(data) {
   if (!data.review) return "<p>当日评分数据不可用，保留原始选股名单。</p>";
   const { market: m, order, ratings } = data.review;
   const names = new Map(data.rows.map(([code, name]) => [code, name]));
-  return `<section class="review"><div class="row"><h3>今日重点观察</h3><small>已评分 ${order.length} / ${data.rows.length} · 满分 100 · <a class="link" href="results/scores-${data.date}.csv" download>导出评分</a></small></div>
+  return `<section class="review"><div class="row"><h3>今日重点观察${order.length < 5 ? "（仅 " + order.length + " 只可排名）" : ""}</h3><small>已评分 ${order.length} / ${data.rows.length} · 满分 100 · <a class="link" href="${dataPath()}scores-${data.date}.csv" download>导出评分</a></small></div>
  <p>沪深 300 今日 ${pctMove(m.b1)}，近五日 ${pctMove(m.b5)}。沪深 ${m.count} 只连续成交样本中，今日上涨占 ${(100 * m.breadth).toFixed(1)}%。${m.breadth < 0.4 ? "上涨面偏窄，关注同行能否跟进。" : m.breadth > 0.6 ? "多数股票上涨，关注个股能否持续跑赢行业。" : "市场分化，关注板块持续性。"}</p>
  <button class="link" data-do="tab" data-id="4" style="margin-bottom:10px">查看 TOP 5 收益跟踪 →</button><div class="leaders">${order
    .slice(0, 5)
@@ -34,7 +34,7 @@ function reviewPanel(data) {
 }
 function reviewDetail(code) {
   const panel = $("#stockReview"),
-    review = window.dailyScan.review;
+    review = selection().scan.review;
   const r = review?.ratings[code];
   document
     .querySelectorAll("[data-pick]")
@@ -52,7 +52,7 @@ function reviewDetail(code) {
   panel.innerHTML = `<div class="analysisBox"><div class="row"><b>第 ${r.rank} 名 · ${r.score.toFixed(1)} 分　${verdict(r)}</b><small>${esc(r.board)} · ${r.peers} 只同行</small></div>
  <div class="breakdown">${["市场", "行业", "相对强度", "量价", "风险控制"].map((k, i) => `<span>${k} <b>${r.parts[i].toFixed(1)}</b> / ${[15, 25, 20, 25, 15][i]}</span>`).join("")}</div>
  <p>个股今日 ${pctMove(r.d1)}，同行中位数 ${pctMove(r.med1)}，${(r.breadth * 100).toFixed(0)}% 的同行上涨。近五日个股 ${pctMove(r.d5)}，同行中位数 ${pctMove(r.med5)}，个股${excess >= 0 ? "跑赢" : "跑输"}沪深 300 ${Math.abs(excess).toFixed(2)} 个百分点。</p>
- <p>成交量是此前五日均量的 ${r.volume.toFixed(2)} 倍，收盘位于日内区间的 ${(100 * r.strength).toFixed(0)}% 处，红柱为昨日绿柱的 ${r.recovery.toFixed(2)} 倍。近 20 日最大回撤 ${r.dd.toFixed(2)}%，收盘较黄线高 ${r.stretch.toFixed(2)}%。</p>
+ <p>成交量是此前五日均量的 ${r.volume.toFixed(2)} 倍，收盘位于日内区间的 ${(100 * r.strength).toFixed(0)}% 处，${r.recovery == null ? "未形成绿转红，砖柱修复项为 0 分。" : "红柱为昨日绿柱的 " + r.recovery.toFixed(2) + " 倍。"}近 20 日最大回撤 ${r.dd.toFixed(2)}%，收盘相对黄线 ${pctMove(r.stretch)}。</p>
  <p style="color:#905522">关注风险 · ${r.risk}</p></div>`;
 }
 function scoreCell(r) {

@@ -1,7 +1,7 @@
 function topSection(report) {
   if (!report.top5?.length) return "";
   return `<section class="box panel" id="topReport">
- <div class="row"><h2>TOP 5 · 30 日跟踪</h2><a class="link" href="results/top5.csv" download>导出跟踪 CSV</a></div>
+ <div class="row"><h2>TOP 5 · 30 日跟踪</h2><a class="link" href="${dataPath()}top5.csv" download>导出跟踪 CSV</a></div>
  <div class="controls"><select id="topDate" aria-label="TOP 5 入选批次">${report.top5.map((b, i) => `<option value="${i}">${dayLabel(b.date)} 入选 · ${b.picks.length} 只 · T+${b.dates.length}</option>`).join("")}</select><select id="topDay" aria-label="观察周期"></select></div>
  <div id="topStats"></div>
  <details><summary>各批次入选后表现</summary><div class="scroll"><table><thead><tr><th>入选日</th><th>进度</th><th>最新</th><th>T+1</th><th>T+3</th><th>T+5</th><th>T+10</th><th>T+20</th><th>T+30</th></tr></thead>

@@ -1,8 +1,8 @@
 function setupCandles() {
   const box = $("#candles");
   if (!box) return;
-  const { charts } = window.dailyScan,
-    rows = rankedRows(window.dailyScan);
+  const { charts } = selection().scan,
+    rows = rankedRows(selection().scan);
   const table = $("#picks"),
     picker = $("#ticker");
   let visible = rows,
