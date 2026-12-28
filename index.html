@@ -598,6 +598,62 @@
     #performance th {
       padding: 10px 8px;
     }
+
+    #tickerTools:not([hidden]),
+    .stockNav,
+    .quote {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    #tickerTools {
+      justify-content: space-between;
+      scroll-margin-top: 14px;
+      margin-bottom: 12px;
+    }
+    #ticker {
+      width: auto;
+      max-width: 100%;
+      margin: 0;
+      font-weight: 600;
+    }
+    .stockNav .btn {
+      padding: 7px 13px;
+      font-size: 17px;
+    }
+    .quote {
+      font-size: 13px;
+      gap: 5px 16px;
+      color: #405958;
+      font-variant-numeric: tabular-nums;
+      margin: 8px 0;
+    }
+    #picks tr {
+      cursor: pointer;
+    }
+    #picks tr.selected {
+      background: #e7f5ef;
+      box-shadow: inset 3px 0 #087968;
+    }
+    #candles {
+      margin-bottom: 16px;
+    }
+    @media (max-width: 600px) {
+      .stockNav {
+        width: 100%;
+        gap: 6px;
+      }
+      #ticker {
+        flex: 1;
+        min-width: 0;
+        width: 0;
+      }
+      .quote {
+        font-size: 12px;
+        gap: 4px 9px;
+      }
+    }
   </style>
   <header>
     <div>
@@ -626,6 +682,7 @@
       <div class="actions"></div>
     </form>
   </dialog>
+  <script src="candles.js"></script>
   <script src="lab.js"></script>
   <script src="lab-ui.js"></script>
   <script src="results/latest.js"></script>
@@ -784,24 +841,12 @@
         .join("")}</div>
 <details><summary>查看筛选条件和数据口径</summary><p>60、00、30 开头，当天成交量大于零，至少 114 根有效日线。保留 ST 股票。\n昨日绿柱、今日红柱，红柱高度至少为绿柱的 2/3。收盘价不低于黄线，双重 EMA10 高于黄线，DIF ≥ 0，上下影线分别不超过振幅的一半。未启用连续 4 天强势条件。\n结果按代码排列，价格单位为元。更新后刷新页面查看。</p></details>
 <input type="search" id="filter" placeholder="搜索股票代码或简称" aria-label="筛选股票">
-<div style="overflow:auto"><table><thead><tr>${["股票", "收盘", "黄线", "短期线", "DIF", "红柱高度", "绿柱高度"].map((k) => "<th>" + k + "</th>").join("")}</tr></thead><tbody>
-${rows.map(([symbol, name, c, ...nums]) => `<tr><td><b>${esc(name || symbol)}</b><br><small>${esc(symbol)}</small></td><td>${c.toFixed(2)}</td>${nums.map((n) => "<td>" + n.toFixed(4) + "</td>").join("")}</tr>`).join("")}
+<div id="tickerTools"><div class="stockNav"><button id="prevStock" class="btn" aria-label="上一只">‹</button><select id="ticker" aria-label="切换股票"></select><button id="nextStock" class="btn" aria-label="下一只">›</button></div><small>近 30 个交易日 · 日 K 线 · 不复权</small></div>
+<div id="candles"></div>
+<div style="overflow:auto"><table><thead><tr>${["股票", "收盘", "黄线", "短期线", "DIF", "红柱高度", "绿柱高度"].map((k) => "<th>" + k + "</th>").join("")}</tr></thead><tbody id="picks">
+${rows.map(([symbol, name, c, ...nums]) => `<tr data-code="${esc(symbol)}"><td><button style="font-weight:650">${esc(name || symbol)}</button><br><small>${esc(symbol)}</small></td><td>${c.toFixed(2)}</td>${nums.map((n) => "<td>" + n.toFixed(4) + "</td>").join("")}</tr>`).join("")}
 </tbody></table></div><p id="empty" ${rows.length ? "hidden" : ""}>没有匹配的股票</p></section>`;
     }
-    document.addEventListener("input", (e) => {
-      if (e.target.id !== "filter") return;
-      const key = e.target.value.toLowerCase().replace(/\s/g, "");
-      let count = 0;
-      document.querySelectorAll("tbody tr").forEach((row) => {
-        row.hidden = !row.cells[0].textContent
-          .toLowerCase()
-          .replace(/\s/g, "")
-          .includes(key);
-        if (!row.hidden) count++;
-      });
-      $("#empty").hidden = count > 0;
-    });
-
     const dayLabel = (d) =>
       d.slice(0, 4) + "-" + d.slice(4, 6) + "-" + d.slice(6);
     const percent = (v) => (v == null ? "—" : (100 * v).toFixed(2) + "%");
@@ -925,6 +970,7 @@ ${rows.map(([symbol, name, c, ...nums]) => `<tr><td><b>${esc(name || symbol)}</b
         `<div class="row"><h1>${tabs[page]}</h1>${page === 1 ? `<button class="btn primary" data-do="new">${icon("plus")}新建策略</button>` : `<span class="date">${icon("calendar")}${new Date().toLocaleDateString("zh-CN", { year: "numeric", month: "long", day: "numeric", weekday: "short" })}</span>`}</div>
 ${page === 5 ? labPage() : page === 4 ? trackingPage() : page === 3 ? daily() : page === 0 ? allocation() + `<div class="row section"><h2>投资策略</h2><button class="link" data-do="tab" data-id="1">管理策略 ${icon("arrow")}</button></div>` + cards() : page === 1 ? '<div class="section">' + cards() + "</div>" : '<section class="box panel">' + (state.history.map((h) => `<details><summary>${esc(h.title)}　<small>${esc(h.time)}</small></summary><p>${esc(h.body)}</p></details>`).join("") || "<p>暂无变更。保存配置或策略后，可在这里回顾调整前后的内容。</p>") + "</section>"}
 <footer>${page === 5 ? "自建公式随浏览器 JSON 备份保存，行情快照在本机 results 目录。" : page >= 3 ? "盘后数据保存在本机 results 目录，更新后请刷新页面。" : warning || "数据仅保存在当前浏览器 · 可通过「数据管理」导出备份"}</footer>`;
+      if (page === 3) setupCandles();
       if (page === 4) setupTracking();
       if (page === 5) setupLab();
     }

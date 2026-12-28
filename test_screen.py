@@ -27,3 +27,12 @@ class FilterTests(unittest.TestCase):
         self.assertIsNone(signal(bars[1:]))
         self.assertIsNone(signal(bars[:-1] + [bar(109, 0)]))
         self.assertIsNone(signal(bars[:-1] + [(0, 109, 109, 109, 109, 1, 1, 0)]))
+
+    def test_chart_history(self):
+        from screen import chart_bars
+        bars = [(i, 100, 110, 90, 105, 0, 23456, 0) for i in range(114)]
+        chart = chart_bars(bars)
+        self.assertEqual(len(chart), 30)
+        self.assertEqual(chart[0][0], '84')
+        self.assertIsNone(chart[-2][6])
+        self.assertEqual(chart[-1], ['113', 1, 1.1, .9, 1.05, 23456, 1.05, 1.05, 1.05])

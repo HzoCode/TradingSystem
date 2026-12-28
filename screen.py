@@ -72,7 +72,26 @@ def signal(bars):
                 round(bricks[-3] - bricks[-2], 4)]
 
 
+def chart_bars(bars):
+    """Last 30 traded sessions. Warm up both strategy lines before slicing."""
+    chart = []
+    ema = short = bars[0][4]
+    for i, (day, o, h, low, close, _, volume, _) in enumerate(bars):
+        ema += (close - ema) * 2 / 11
+        short += (ema - short) * 2 / 11
+        if i < len(bars) - 30:
+            continue
+        yellow = None
+        if i >= 113:
+            yellow = round(sum(sum(b[4] for b in bars[i+1-n:i+1]) / n
+                               for n in (14, 28, 57, 114)) / 400, 4)
+        chart.append([str(day), o / 100, h / 100, low / 100, close / 100,
+                      volume, yellow, round(short / 100, 4), bars[i-1][4] / 100 if i else None])
+    return chart
+
+
 def scan(path, date):
+    charts = {}
     results = []
     counts = {'60': 0, '00': 0, '30': 0}
     eligible = 0
@@ -101,9 +120,10 @@ def scan(path, date):
             values = signal(bars)
             if values:
                 results.append([symbol, '', *values])
+                charts[symbol] = chart_bars(bars)
     if min(counts.values()) < 500 or sum(counts.values()) < 4000:
         raise ValueError(f'行情覆盖异常 {counts}，未发布结果')
-    return dict(date=str(date), counts=counts, eligible=eligible, rows=results)
+    return dict(date=str(date), counts=counts, eligible=eligible, rows=results, charts=charts)
 
 
 def fetch(url, output=None):
