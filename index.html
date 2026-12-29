@@ -817,6 +817,7 @@
       }
     }
   </style>
+  <link rel="stylesheet" href="markets.css" />
   <header>
     <div>
       <div class="brand">
@@ -844,6 +845,9 @@
       <div class="actions"></div>
     </form>
   </dialog>
+  <script src="results/us.js"></script>
+  <script src="results/crypto.js"></script>
+  <script src="markets.js"></script>
   <script src="leaders.js"></script>
   <script src="topfive.js"></script>
   <script src="review.js"></script>
@@ -880,7 +884,10 @@
       "盘后选股",
       "信号跟踪",
       "版本回测",
+      "美股",
+      "加密市场",
     ];
+    const routes = ["#home", "#strategies", "#history", "#scan", "#tracking", "#lab", "#us", "#crypto"];
     const key = "hzo.portfolio.v1";
     const initial = {
       version: 1,
@@ -919,14 +926,7 @@
         ["time", "title", "body"].every((k) => typeof h[k] === "string"),
       );
     let state = initial,
-      page =
-        location.hash === "#lab"
-          ? 5
-          : location.hash === "#tracking"
-            ? 4
-            : location.hash === "#scan"
-              ? 3
-              : 0,
+      page = Math.max(0, routes.indexOf(location.hash)),
       warning = "";
     try {
       const raw = localStorage.getItem(key);
@@ -1184,11 +1184,12 @@ ${rankedRows(data)
         .join("");
       $("main").innerHTML =
         `<div class="row"><h1>${tabs[page]}</h1>${page === 1 ? `<button class="btn primary" data-do="new">${icon("plus")}新建策略</button>` : `<span class="date">${icon("calendar")}${new Date().toLocaleDateString("zh-CN", { year: "numeric", month: "long", day: "numeric", weekday: "short" })}</span>`}</div>
-${[3, 4].includes(page) ? strategySwitch() : ""}${page === 5 ? labPage() : page === 4 ? trackingPage() : page === 3 ? daily() : page === 0 ? allocation() + `<div class="row section"><h2>投资策略</h2><button class="link" data-do="tab" data-id="1">管理策略 ${icon("arrow")}</button></div>` + cards() : page === 1 ? '<div class="section">' + cards() + "</div>" : '<section class="box panel">' + (state.history.map((h) => `<details><summary>${esc(h.title)}　<small>${esc(h.time)}</small></summary><p>${esc(h.body)}</p></details>`).join("") || "<p>暂无变更。保存配置或策略后，可在这里回顾调整前后的内容。</p>") + "</section>"}
-<footer>${page === 5 ? "自建公式随浏览器 JSON 备份保存，行情快照在本机 results 目录。" : page >= 3 ? "盘后数据保存在本机 results 目录，更新后请刷新页面。" : warning || "数据仅保存在当前浏览器 · 可通过「数据管理」导出备份"}</footer>`;
+${[3, 4].includes(page) ? strategySwitch() : ""}${page >= 6 ? marketPage(page) : page === 5 ? labPage() : page === 4 ? trackingPage() : page === 3 ? daily() : page === 0 ? allocation() + `<div class="row section"><h2>投资策略</h2><button class="link" data-do="tab" data-id="1">管理策略 ${icon("arrow")}</button></div>` + cards() : page === 1 ? '<div class="section">' + cards() + "</div>" : '<section class="box panel">' + (state.history.map((h) => `<details><summary>${esc(h.title)}　<small>${esc(h.time)}</small></summary><p>${esc(h.body)}</p></details>`).join("") || "<p>暂无变更。保存配置或策略后，可在这里回顾调整前后的内容。</p>") + "</section>"}
+<footer>${page >= 6 ? "行情快照仅供观察 · 双击项目中的「更新市场行情.command」后刷新页面，或运行 python3 markets.py" : page === 5 ? "自建公式随浏览器 JSON 备份保存，行情快照在本机 results 目录。" : page >= 3 ? "盘后数据保存在本机 results 目录，更新后请刷新页面。" : warning || "数据仅保存在当前浏览器 · 可通过「数据管理」导出备份"}</footer>`;
       if (page === 3) setupCandles();
       if (page === 4) setupTracking();
       if (page === 5) setupLab();
+      if (page >= 6) setupMarket(page);
     }
     const dialog = $("dialog"),
       form = $("form");
@@ -1371,17 +1372,7 @@ ${[3, 4].includes(page) ? strategySwitch() : ""}${page === 5 ? labPage() : page 
           break;
         case "tab":
           page = i;
-          history.replaceState(
-            null,
-            "",
-            i === 5
-              ? "#lab"
-              : i === 4
-                ? "#tracking"
-                : i === 3
-                  ? "#scan"
-                  : "#home",
-          );
+          history.replaceState(null, "", routes[i]);
           render();
           break;
         case "weights":
@@ -1394,6 +1385,10 @@ ${[3, 4].includes(page) ? strategySwitch() : ""}${page === 5 ? labPage() : page 
           edit(i);
           break;
       }
+    });
+    window.addEventListener("hashchange", () => {
+      page = Math.max(0, routes.indexOf(location.hash));
+      render();
     });
     render();
   </script>

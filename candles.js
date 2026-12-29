@@ -84,11 +84,12 @@ function setupCandles() {
   filter();
 }
 
-function drawCandles(plot, data) {
+function drawCandles(plot, data, options = {}) {
+  const decimals = options.decimals ?? 2;
   const w = plot.clientWidth;
   if (!w) return;
   const narrow = w < 560,
-    left = narrow ? 43 : 58,
+    left = options.quote ? (narrow ? 56 : 74) : narrow ? 43 : 58,
     right = w - 6,
     step = (right - left) / data.length;
   const top = 14,
@@ -101,7 +102,7 @@ function drawCandles(plot, data) {
     .filter((v) => v != null);
   const min = Math.min(...prices),
     max = Math.max(...prices),
-    pad = Math.max((max - min) * 0.07, 0.01);
+    pad = Math.max((max - min) * 0.07, 10 ** -decimals);
   const high = max + pad,
     low = min - pad;
   const x = (i) => left + step * (i + 0.5),
@@ -120,7 +121,8 @@ function drawCandles(plot, data) {
   for (let i = 0; i <= 4; i++) {
     const p = high - ((high - low) * i) / 4;
     parts +=
-      line(left, y(p), right, y(p)) + label(left - 6, y(p) + 4, p.toFixed(2));
+      line(left, y(p), right, y(p)) +
+      label(left - 6, y(p) + 4, p.toFixed(decimals));
   }
   parts +=
     line(left, base, right, base) +
@@ -130,12 +132,13 @@ function drawCandles(plot, data) {
     const ink = color(o, c),
       width = Math.max(2, step * 0.59),
       barX = x(i) - width / 2;
-    const vh = (v / maxVolume) * 48;
+    const vh = maxVolume ? (v / maxVolume) * 48 : 0;
     parts += `<g class="candle">${line(x(i), y(h), x(i), y(l), ink)}<rect x="${barX}" y="${y(Math.max(o, c))}" width="${width}" height="${Math.max(1, Math.abs(y(o) - y(c)))}" fill="${ink}"/><rect x="${barX}" y="${base - vh}" width="${width}" height="${vh}" fill="${ink}" opacity=".68"/></g>`;
     if (
       i === 0 ||
       i === data.length - 1 ||
-      (i % (narrow ? 10 : 5) === 0 && i < data.length - 3)
+      (i % Math.ceil(data.length / (narrow ? 3 : 6)) === 0 &&
+        i < data.length - 3)
     )
       parts += label(
         i === 0 ? left : i === data.length - 1 ? right : x(i),
@@ -162,6 +165,7 @@ function drawCandles(plot, data) {
     cursor.setAttribute("x2", x(idx));
     const [d, o, h, l, c, v, yellow, short, prev] = data[idx];
     const diff = prev ? c / prev - 1 : null;
+    if (options.quote) return options.quote(data[idx], diff);
     $("#quote").innerHTML =
       `<b>${dayLabel(d)}</b><span>开 ${o.toFixed(2)}</span><span>高 ${h.toFixed(2)}</span><span>低 ${l.toFixed(2)}</span><span>收 ${c.toFixed(2)}</span>${signed(diff)}<span>量 ${(v / 1000000).toFixed(2)} 万手</span><span style="color:#996100">● 黄线 ${yellow?.toFixed(2) ?? "—"}</span><span style="color:${blue}">● 短期线 ${short.toFixed(2)}</span>`;
   }
