@@ -2,15 +2,26 @@
 const Annual = (() => {
   const labels = {
     cn: "A 股选股",
+    timing: "择时对比",
     allocation: "资产配置",
     us: "美股",
     crypto: "加密市场",
   };
   const iso = (d) => dayLabel(String(d));
   const pp = (n) => (n > 0 ? "+" : "") + (100 * n).toFixed(2) + " 个百分点";
-  const state = { market: "cn", choice: {}, mode: "return", sort: "pnl" };
+  const state = {
+    market: "cn",
+    choice: {},
+    mode: "return",
+    sort: "pnl",
+    target: "after",
+  };
   const report = () => window.annualReport;
-  const data = () => report().panels[state.market];
+  const supportsTiming = () => Boolean(report()?.panels.cn.timing);
+  const data = () =>
+    state.market === "timing"
+      ? Timing.panel(report().panels.cn)
+      : report().panels[state.market];
   const sortRows = (p) =>
     [...p.rows].sort((a, b) => b[state.sort] - a[state.sort]);
   function current(p) {
@@ -29,17 +40,29 @@ const Annual = (() => {
     const period =
       p.axis.length - 1 + (code === "crypto" ? " 天" : " 个交易日");
     const stale = window.dailyScan && +window.dailyScan.date > report().date;
-    return `<section class="annual">
+    const header = `<section class="annual">
       <div class="yearTop row">
-        <div class="segments" aria-label="回测市场">${Object.entries(labels)
-          .map(
-            ([k, text]) =>
-              `<button data-panel="${k}" aria-pressed="${k === code}">${text}</button>`,
-          )
-          .join("")}</div>
+        ${
+          report().single
+            ? ""
+            : `<div class="segments" aria-label="回测市场">${Object.entries(
+                labels,
+              )
+                .filter(([key]) => key !== "timing" || supportsTiming())
+                .map(
+                  ([k, text]) =>
+                    `<button data-panel="${k}" aria-pressed="${k === code}">${text}</button>`,
+                )
+                .join("")}</div>`
+        }
         <small>${iso(p.axis[1])} 至 ${iso(p.axis.at(-1))} · ${period}</small>
       </div>
-      ${stale ? '<p class="yearAlert">盘后数据已更新。此处保留上次年度回测，更新请运行 research.py。</p>' : ""}
+      ${stale ? '<p class="yearAlert">盘后数据已更新。此处保留上次年度回测，更新请运行 research.py。</p>' : ""}`;
+    if (code === "timing")
+      return (
+        header + Timing.overview(p, state.target, report().path) + "</section>"
+      );
+    return `${header}
       <div class="yearLayout">
         <section id="yearDetail" class="box"></section>
         <div class="yearRight"><section class="box yearList">
@@ -271,10 +294,35 @@ const Annual = (() => {
         return state.mode === "dd" ? v / peak - 1 : v - 1;
       });
     };
-    const a = series(r.curve),
-      b = series(p.bm);
-    const hi = Math.max(...a, ...b),
-      lo = Math.min(...a, ...b);
+    const timing = p.market === "timing",
+      weights = timing && state.mode === "weight";
+    const selected = timing ? r[state.target] : r;
+    const lines = [
+      {
+        values: weights ? selected.weights : series(selected.curve),
+        color: "#05796a",
+        label: timing
+          ? state.target === "after"
+            ? "择时控仓"
+            : "仅择时"
+          : "策略",
+      },
+    ];
+    if (timing)
+      lines.push({
+        values: weights ? r.before.weights : series(r.before.curve),
+        color: "#617998",
+        label: "原版",
+      });
+    if (!weights)
+      lines.push({
+        values: series(p.bm),
+        color: "#aa792d",
+        label: timing ? "沪深 300" : "基准",
+      });
+    const all = lines.flatMap((line) => line.values);
+    const hi = weights ? 1 : Math.max(...all),
+      lo = Math.min(...all);
     const unit =
       [
         0.005, 0.01, 0.02, 0.025, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.4, 0.5, 1,
@@ -290,10 +338,10 @@ const Annual = (() => {
       v.map((z, i) => x(i).toFixed(2) + "," + y(z).toFixed(2)).join(" ");
     let grid = "";
     const flat = p.market === "allocation" ? "零权益" : "空仓";
-    for (let i = 1; i <= n && r.weights; i++) {
-      if (r.weights[i] > 0) continue;
+    for (let i = 1; i <= n && selected.weights; i++) {
+      if (selected.weights[i] > 0) continue;
       const start = i;
-      while (i < n && r.weights[i + 1] === 0) i++;
+      while (i < n && selected.weights[i + 1] === 0) i++;
       const span = x(i) - x(start - 1);
       if (i - start + 1 < 5) continue;
       grid += `<rect x="${x(start - 1)}" width="${span}" y="${top}" height="${bottom - top}" fill="#eff2f4"/>`;
@@ -320,19 +368,25 @@ const Annual = (() => {
       );
     }
     el.innerHTML = `<svg width="100%" height="${bottom + 26}" aria-hidden="true"><defs><linearGradient id="returnFill" x2="0" y2="1"><stop stop-color="#178d78" stop-opacity=".13"/><stop offset="1" stop-color="#178d78" stop-opacity=".01"/></linearGradient></defs>
-    ${grid}<polygon points="${left},${bottom} ${path(a)} ${right},${bottom}" fill="url(#returnFill)"/>
-    <polyline points="${path(b)}" stroke="#aa792d" stroke-width="1.7" fill="none" stroke-linejoin="round"/>
-    <polyline points="${path(a)}" stroke="#05796a" stroke-width="2.1" stroke-linejoin="round" fill="none"/>
-    <g id="yearCursor"><path d="M0 ${top}V${bottom}" stroke="#73958f" stroke-dasharray="4 4"/><circle r="4" fill="#05796a" stroke="white"/><circle r="3" fill="#aa792d" stroke="white"/></g></svg>`;
+    ${grid}<polygon points="${left},${bottom} ${path(lines[0].values)} ${right},${bottom}" fill="url(#returnFill)"/>
+    ${lines
+      .map(
+        ({ values, color }, j) =>
+          `<polyline points="${path(values)}" stroke="${color}" stroke-width="${j ? 1.7 : 2.1}" fill="none" stroke-linejoin="round"/>`,
+      )
+      .reverse()
+      .join("")}
+    <g id="yearCursor"><path d="M0 ${top}V${bottom}" stroke="#73958f" stroke-dasharray="4 4"/>${lines.map(({ color }, j) => `<circle r="${j ? 3 : 4}" fill="${color}" stroke="white"/>`).join("")}</g></svg>`;
     const cursor = $("#yearCursor");
     let at = n;
     function show(i) {
       at = Math.min(n, Math.max(0, i));
       cursor.setAttribute("transform", "translate(" + x(at) + ",0)");
-      cursor.children[1].setAttribute("cy", y(a[at]));
-      cursor.children[2].setAttribute("cy", y(b[at]));
+      lines.forEach(({ values }, j) =>
+        cursor.children[j + 1].setAttribute("cy", y(values[at])),
+      );
       $("#annualPoint").innerHTML =
-        `<span>${iso(p.axis[at])}</span><b>策略 ${percent(a[at])}</b><b>基准 ${percent(b[at])}</b>${r.weights && at > 0 ? `<span>${p.market === "allocation" ? "权益" : "仓位"} ${Math.round(r.weights[at] * 100)}%</span>` : ""}`;
+        `<span>${iso(p.axis[at])}</span>${lines.map(({ color, label, values }) => `<b style="color:${color}">${label} ${percent(values[at])}</b>`).join("")}${!weights && selected.weights && at > 0 ? `<span>${p.market === "allocation" ? "权益" : "仓位"} ${Math.round(selected.weights[at] * 100)}%</span>` : ""}`;
     }
     el.onpointermove = el.onpointerdown = (e) =>
       show(
@@ -364,6 +418,19 @@ const Annual = (() => {
         (p.market !== "cn" || choice ? "/" + p.market : "") +
         (choice ? "/" + choice : "");
       if (location.hash !== hash) history.replaceState(null, "", hash);
+      if (p.market === "timing") {
+        $("#yearRows").innerHTML = Timing.rows(p, r, state.target);
+        $("#yearDetail").innerHTML = Timing.detail(
+          r,
+          state.mode,
+          state.target,
+          p.timing,
+        );
+        $("#timingEffect").innerHTML = Timing.effect(r, table);
+        $("#yearChecks").innerHTML = Timing.checks(p, r, table);
+        chart(p, r);
+        return;
+      }
       $("#yearRows").innerHTML = sortRows(p)
         .map(
           (row) =>
@@ -382,19 +449,37 @@ const Annual = (() => {
     observer.observe($("#yearDetail"));
     root.onclick = (e) => {
       const button = e.target.closest(
-        "[data-rule],[data-panel],[data-curve],[data-sort]",
+        "[data-rule],[data-panel],[data-curve],[data-sort],[data-case]",
       );
       if (!button) return;
       const { rule, panel, curve, sort } = button.dataset;
-      if (panel || sort) {
+      if (button.dataset.case) {
+        state.target = button.dataset.case;
+        render();
+      } else if (panel || sort) {
         if (panel) {
           state.market = panel;
           state.sort = "pnl";
+          state.mode = "return";
+          state.target = "after";
         }
         if (sort) state.sort = sort;
         render();
       } else if (curve) {
         state.mode = curve;
+        if (p.market === "timing") {
+          $("#yearDetail").innerHTML = Timing.detail(
+            current(p),
+            state.mode,
+            state.target,
+            p.timing,
+          );
+          chart(p, current(p));
+          root
+            .querySelector(`[data-curve="${curve}"]`)
+            .focus({ preventScroll: true });
+          return;
+        }
         root
           .querySelectorAll("[data-curve]")
           .forEach((b) => b.setAttribute("aria-pressed", b === button));
@@ -408,12 +493,15 @@ const Annual = (() => {
     };
   }
   function choose(key, rule) {
-    state.market = Object.hasOwn(labels, key) ? key : "cn";
-    if (report()?.panels[state.market]?.rows.some((r) => r.id === rule))
+    state.market =
+      report()?.single || (Object.hasOwn(labels, key) ? key : "cn");
+    if (state.market === "timing" && !supportsTiming()) state.market = "cn";
+    if (report() && data()?.rows.some((r) => r.id === rule))
       state.choice[state.market] = rule;
     else delete state.choice[state.market];
     state.mode = "return";
     state.sort = "pnl";
+    state.target = "after";
   }
   return { page, setup, choose };
 })();

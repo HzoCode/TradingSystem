@@ -685,6 +685,167 @@ h2 {
 .yearRight {
   min-width: 0;
 }
+.timingList > .row,
+.timingNow .row {
+  flex-wrap: wrap;
+}
+.timingList .scroll {
+  margin: 0;
+}
+.timingList .fromVal {
+  color: var(--mute);
+}
+.timingList .changeArrow {
+  color: #839692;
+  margin-inline: 3px;
+}
+.timingList td strong,
+.timingList td strong b {
+  font-weight: 620;
+}
+.timingList td strong {
+  display: inline-block;
+  min-width: 58px;
+}
+.timingList tbody tr:hover:not(.yearCurrent) {
+  background: #f7f9f8;
+}
+.timingList .row p,
+.timingNow p {
+  margin-top: 5px;
+}
+.timingDetail {
+  margin-top: 16px;
+}
+.timingDetail .yearKey {
+  margin: 13px 0 5px;
+}
+.timingDetail .yearKey i.priorInk {
+  background: #617998;
+}
+.timingDetail #annualPoint {
+  gap: 6px 13px;
+}
+#timingEffect {
+  min-width: 0;
+  padding: 22px 20px;
+}
+#timingEffect h3 {
+  font-size: 16px;
+}
+#timingEffect .scroll {
+  margin: 14px 0 8px;
+}
+#timingEffect td,
+#timingEffect th {
+  font-size: 13px;
+  padding: 8px;
+}
+#timingEffect p:last-child {
+  margin-top: 9px;
+  font-size: 12px;
+}
+.timingNow {
+  padding: 15px 0;
+  border-bottom: 1px solid var(--line);
+}
+.timingNow strong {
+  color: var(--ink);
+  font-size: 15px;
+}
+.timingNow .link {
+  font-size: 13px;
+}
+.panel .timingNow {
+  background: #f3f7f5;
+  border: 0;
+  padding: 12px 16px;
+  border-radius: 10px;
+  margin-top: 14px;
+}
+.timingInfo {
+  font-size: 12px;
+  margin-top: 6px;
+}
+.timingStats {
+  display: flex;
+  gap: 6px 18px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  margin-top: 8px;
+  color: var(--mute);
+}
+.timingStats b {
+  font-weight: 600;
+  color: var(--ink);
+}
+@media (max-width: 1040px) {
+  .timingList .fromVal {
+    display: block;
+    font-size: 12px;
+  }
+  .timingList td strong {
+    min-width: 0;
+  }
+  .timingList .changeArrow {
+    display: none;
+  }
+  .timingList th span {
+    display: none;
+  }
+}
+@media (max-width: 650px) {
+  .yearTop .segments {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .yearTop .segments button {
+    font-size: clamp(11px, 3vw, 13px);
+  }
+  .timingList > .row {
+    padding: 14px;
+  }
+  .timingList > p {
+    padding: 10px 14px;
+  }
+  .timingList .fromVal {
+    font-size: 11px;
+  }
+  .timingList .row p,
+  .timingStats,
+  .timingNow p {
+    font-size: 12px;
+  }
+  .timingList td:first-child button {
+    display: block;
+    max-width: 4em;
+    white-space: normal;
+    text-align: left;
+  }
+  #timingEffect {
+    padding: 16px 14px;
+  }
+  #timingEffect td,
+  #timingEffect th {
+    font-size: 12px;
+    padding: 8px 3px;
+  }
+  .timingNow .row {
+    gap: 5px 10px;
+  }
+  .timingDetail #annualPoint {
+    gap: 5px 8px;
+  }
+}
+@media (max-width: 440px) {
+  .timingList td:last-child,
+  .timingList th:last-child {
+    display: none;
+  }
+  .timingList td:nth-last-child(2),
+  .timingList th:nth-last-child(2) {
+    padding-right: 8px;
+  }
+}
 .riskBox {
   padding: 18px 20px;
   margin-top: 16px;

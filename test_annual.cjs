@@ -1,6 +1,9 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const { china, outside, simulate, drawdown } = require("./annual.cjs");
+const { decision, regimes, policy } = require("./regime.cjs");
+const { matchExposure } = require("./timing.cjs");
+const { plan, rank, liquidity } = require("./liquidity.cjs");
 const lab = require("./lab.js");
 const near = (a, b) => assert(Math.abs(a - b) < 1e-9, `${a} != ${b}`);
 const block = (o, c = o, buy = true, sell = true) => ({
@@ -47,6 +50,105 @@ near(study(p, { cost: 0.001, lot: 0 }).pnl, ((1.2 * 0.999) / 1.001 - 1) / 2);
 near(study(p, { delay: 2 }).journal[0][5], 11);
 assert.throws(() => study(p, { delay: 0 }));
 assert.equal(study(p, {}, [4]).entered, 0);
+// The same lag determines both stock and size. The next close may shut the
+// gate without liquidating an existing lot or changing its exit.
+const half = study(p, { sizing: [0, 0.5, 0, 0, 1] }, [1, 2, 3]);
+near(half.pnl, 0.05);
+assert.equal(half.entered, 1);
+assert.equal(half.signals, 1);
+assert.equal(half.journal[0][6], 25000);
+assert.equal(half.journal[0][8], 3);
+assert.deepEqual(study(p, { sizing: Array(5).fill(1) }), r);
+const skipped = study(p, { sizing: [0, 0, 0, 0, 1] }, [1, 2, 3, 4]);
+assert.equal(skipped.win, null);
+assert.equal(skipped.pnl, 0);
+assert.equal(skipped.exposure, 0);
+assert.equal(study(p, { sizing: [0, 0.001, 0, 0, 0] }).skipLot, 1);
+assert.equal(study(p, { sizing: [0, 1, 0, 0, 0], delay: 2 }).entered, 1);
+for (const invalid of [
+  [0, 0],
+  [0, -1, 0, 0, 0],
+  [0, 2, 0, 0, 0],
+  [0, NaN, 1, 1, 1],
+]) {
+  assert.throws(() => study(p, { sizing: invalid }), /仓位序列/);
+}
+const state = { close: 110, ma20: 105, ma60: 101, breadth: 0.55, vol: 0 };
+const decide = (opts) => decision({ ...state, ...opts }).weight;
+near(decide({}), 1);
+near(decide({ vol: 0.3 }), 0.5);
+near(decide({ vol: 0.15, breadth: 0.4 }), 0.75);
+near(decide({ ma20: 110, breadth: 0.4 }), 0.5);
+near(decide({ ma20: 111, breadth: 0.55 }), 0.75);
+near(decide({ ma60: 110 }), 0);
+near(decide({ breadth: 0.39999 }), 0);
+assert.throws(() => decide({ vol: Infinity }));
+assert.throws(() => decide({ breadth: -1 }));
+const stock = (code, prices, warmup = 19) => [
+  code,
+  Array(warmup)
+    .fill(100)
+    .concat(prices)
+    .flatMap((c, i) =>
+      c == null ? [] : [Math.max(-1, i - warmup), c, c, c, c],
+    ),
+];
+function snapshot(tail) {
+  return {
+    dates: [1, 2, 3],
+    hs300: [100, 102, tail],
+    prior300: Array(60).fill(100),
+    counts: [3, 2, 4],
+    stocks: [
+      stock("A", [120, 130, tail]),
+      stock("B", [100, null, tail]),
+      stock("C", [100, 120, tail], 17),
+      stock("D", [null, null, tail]),
+    ],
+  };
+}
+const days = regimes(snapshot(110), 1);
+assert.deepEqual(days.slice(0, 2), regimes(snapshot(80), 1).slice(0, 2));
+assert.equal(days[0].sample, 2); // Exclude the new IPO and the suspended stock.
+assert.equal(days[0].above, 1);
+assert.equal(days[1].sample, 1);
+assert.equal(days[2].sample, 4);
+near(days[0].ma60, 1);
+near(days[1].ma20, 1.001);
+near(days[1].vol, 0.02 * Math.sqrt(252 / 20));
+assert.throws(() => regimes(snapshot(110)), /样本异常/);
+assert.throws(
+  () => regimes({ ...snapshot(110), prior300: [100] }, 1),
+  /指数历史/,
+);
+assert.deepEqual(plan([], { weight: 1 }), {
+  shortlist: [],
+  weight: 0,
+  perName: 0,
+});
+assert.deepEqual(plan(["A", "B"], { weight: 0 }), {
+  shortlist: ["A", "B"],
+  weight: 0,
+  perName: 0,
+});
+near(plan(["A", "B", "C", "D", "E", "F"], { weight: 0.75 }).perName, 0.15);
+assert.deepEqual(
+  rank(["D", "B", "A"], (code) => Number(code === "D")),
+  ["D", "A", "B"],
+);
+near(liquidity(stock("A", [110])[1], Array(20).fill(10), 95), 10.05);
+near(
+  matchExposure(0, (x) => x * 0.75),
+  0,
+);
+near(
+  matchExposure(0.75, (x) => x * 0.75),
+  1,
+);
+near(
+  matchExposure(0.25, (x) => x * 0.5),
+  0.5,
+);
 near(drawdown([1, 1.1, 1.0, 0.88, 1]), -0.2);
 const halt = panel([
   null,
@@ -143,6 +245,52 @@ if (fs.existsSync(__dirname + "/results/annual.js")) {
   global.window = {};
   require("./results/annual.js");
   const { panels } = window.annualReport;
+  const cn = panels.cn;
+  if (cn.timing) {
+    const { timing: t, axis } = cn;
+    assert.deepEqual(t.policy, policy);
+    assert.deepEqual(
+      t.states.map((s) => s.date),
+      axis,
+    );
+    assert.equal(t.allowed, t.states.slice(0, -1).filter((s) => s.gate).length);
+    assert.deepEqual(
+      t.rows.map((r) => r.id),
+      cn.rows.filter((r) => !r.candidate).map((r) => r.id),
+    );
+    for (const r of t.rows) {
+      assert.equal(r.prior.length, cn.prior.length);
+      assert.equal(r.only.signals, r.after.signals);
+      assert(r.after.signals <= t.allowed);
+      const base = cn.rows.find((a) => a.id === r.id);
+      for (const x of [base, r.only, r.after, r.fixed]) {
+        near(x.curve.at(-1) - 1, x.pnl);
+        near(x.excess, x.pnl - cn.bm.at(-1) + 1);
+        near(drawdown(x.curve), x.drawdown);
+        assert.equal(x.weights.length, axis.length);
+        assert(x.weights.every((y) => y >= 0 && y <= 1));
+        assert.equal(
+          x.flatTail,
+          x.weights.length -
+            1 -
+            Math.max(
+              0,
+              x.weights.findLastIndex((w) => w > 0),
+            ),
+        );
+      }
+    }
+    if (fs.existsSync(__dirname + "/results/latest.js")) {
+      require("./results/latest.js");
+      const { timing } = window.dailyScan;
+      if (timing && timing.date === axis.at(-1)) {
+        const { policy: todayPolicy, plans, ...last } = timing;
+        assert.deepEqual(todayPolicy, t.policy);
+        assert.deepEqual(last, t.states.at(-1));
+        for (const r of t.rows) assert.deepEqual(r.next, plans[r.id]);
+      }
+    }
+  }
   for (const p of Object.values(panels)) {
     assert.equal(p.axis.length, p.bm.length);
     assert(p.axis.every((d, i) => !i || d > p.axis[i - 1]));

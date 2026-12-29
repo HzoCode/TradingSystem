@@ -15,6 +15,7 @@ from zoneinfo import ZoneInfo
 import allocation
 import portable
 import market
+import timing_report
 from market import anniversary
 from research_data import actions, external, ymd
 from screen import BAR, SYMBOL, ROOT, BASE, fetch
@@ -152,7 +153,7 @@ def verify_ledgers(panels, out):
                 raise ValueError('月度复合收益不一致')
 
 
-def run(path):
+def run(path, timing_only=False):
     with zipfile.ZipFile(path) as z:
         index=next(n for n in z.namelist() if n.endswith('sh000300.day'))
         end=date_of(BAR.unpack(z.read(index)[-BAR.size:])[0])
@@ -172,6 +173,17 @@ def run(path):
         cn=node('cn',staging/'market.js',distributions,staging/'cn',True)
         cn.update(preselected=candidate,control=original)
         panels={'cn':enrich(cn,priors)}
+        timing_report.enrich(cn, priors, sample_spreads)
+        timing_report.export(cn, staging)
+        portable.build_timing(cn, staging)
+        folder='research/'+str(ymd(end))
+        if timing_only:
+            verify_ledgers(panels, staging)
+            (OUT/folder).mkdir(exist_ok=True, parents=True)
+            for f in [*staging.glob('timing-*.csv'), staging/'择时对比.html']:
+                f.replace(OUT/folder/f.name)
+            print('择时回测已核验', OUT/folder/'择时对比.html', flush=True)
+            return
         fund,history=allocation.build(path,end,staging)
         panels['allocation']=enrich(fund,history)
         for key in ['us','crypto']:
@@ -184,14 +196,14 @@ def run(path):
             panels[key]=enrich(node(key,panel,cutoff,staging/key,True),[])
         verify_ledgers(panels,staging)
         export_summary(panels,staging)
-        folder='research/'+str(ymd(end))
-        report=dict(version=1,date=ymd(end),path='results/'+folder+'/',panels=panels)
+        report=dict(version=2,date=ymd(end),path='results/'+folder+'/',panels=panels)
         encoded=json.dumps(report,ensure_ascii=False,allow_nan=False,separators=(',',':'))
         portable.build(encoded, staging)
         (OUT/folder).mkdir(exist_ok=True,parents=True)
         for f in staging.glob('*.csv'):
             f.replace(OUT/folder/f.name)
         (staging/'年度回测.html').replace(OUT/folder/'年度回测.html')
+        (staging/'择时对比.html').replace(OUT/folder/'择时对比.html')
         dest=OUT/'annual.js'
         dest.with_suffix('.tmp').write_text('window.annualReport='+encoded+';',encoding='utf8')
         dest.with_suffix('.tmp').replace(dest)
@@ -207,11 +219,12 @@ def run(path):
 if __name__=='__main__':
     parser=argparse.ArgumentParser()
     parser.add_argument('--zip',type=Path,help='通达信 hsjday.zip，默认下载最新包')
+    parser.add_argument('--timing-only', action='store_true', help='仅生成六套策略择时离线报告和四份明细，不更新全市场看板')
     args=parser.parse_args()
     if args.zip:
-        run(args.zip)
+        run(args.zip, args.timing_only)
     else:
         with tempfile.TemporaryDirectory() as directory:
             source=Path(directory)/'hsjday.zip'
             fetch(BASE+'hsjday.zip',source)
-            run(source)
+            run(source, args.timing_only)

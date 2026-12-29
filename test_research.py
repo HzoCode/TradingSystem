@@ -9,10 +9,55 @@ from unittest import mock
 import allocation
 import research
 import research_data
+import screen
+import timing_report
 from market import anniversary
 
 
 class PortfolioChecks(unittest.TestCase):
+    def test_close_decision_is_immutable_by_rule(self):
+        record = dict(policy={'id': 'test-1'}, date=20260120, weight=0.5)
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            screen.save_timing(record, folder)
+            filename = folder/'timing'/'test-1'/'20260120.json'
+            original = filename.read_bytes()
+            screen.save_timing(record, folder)
+            self.assertEqual(filename.read_bytes(), original)
+            with self.assertRaises(ValueError):
+                screen.save_timing(dict(record, weight=1), folder)
+            screen.save_timing(dict(record, policy={'id': 'test-2'}, weight=1), folder)
+            self.assertEqual(filename.read_bytes(), original)
+            self.assertTrue((folder/'timing'/'test-2'/'20260120.json').exists())
+
+    def test_timing_does_not_count_last_close_as_fill(self):
+        # Empty portfolios have zero return and undefined trade win rate.
+        def inactive(i):
+            return dict(id=str(i), name=str(i), candidate=False, curve=[1, 1, 1],
+                        weights=[0, 0, 0], pnl=0, exposure=0, drawdown=0, excess=0,
+                        closed=0, entered=0, signals=0, win=None)
+        days = [20260119, 20260120, 20260121]
+        states = [dict(date=d, close=100, gate=i == 2, weight=int(i == 2), scale=1)
+                  for i, d in enumerate(days)]
+        panel = dict(axis=days, bm=[1]*3, rows=[inactive(i) for i in range(6)],
+                     timing=dict(states=states, allowed=0, policy={}, rows=[
+                         dict(id=str(i), name=str(i), after=inactive(i), only=inactive(i),
+                              fixed=dict(inactive(i), fraction=0)) for i in range(6)]))
+        timing_report.enrich(panel, [], lambda *_: [0, 0])
+        self.assertIsNone(panel['timing']['lastEntry'])
+        self.assertEqual(panel['timing']['rows'][0]['after']['flatTail'], 2)
+        with tempfile.TemporaryDirectory() as tmp:
+            trades = Path(tmp)/'timing-trades.csv'
+            trades.write_text('header\n')
+            timing_report.verify(panel, trades)
+            trades.write_text('header\n0,0,20260119,sh600000,20260120,100,100,10000,'
+                              '20260121,100,100,已平仓,10000,0,择时加动态仓位,1\n')
+            with self.assertRaisesRegex(ValueError, '信号不一致'):
+                timing_report.verify(panel, trades)
+        panel['timing']['allowed'] = 1
+        with self.assertRaises(ValueError):
+            timing_report.enrich(panel, [], lambda *_: [0, 0])
+
     def test_anniversary_and_geometric_months(self):
         self.assertEqual(anniversary(dt.date(2024, 2, 29)), dt.date(2023, 2, 28))
         m = research.monthly([20251230, 20251231, 20260105, 20260106], [1, 1.1, 1.1, .99])

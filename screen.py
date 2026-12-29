@@ -170,7 +170,9 @@ def prepare(path, primary, directory):
     snapshot = json.loads(subprocess.check_output(['node', str(ROOT / 'daily-notes.cjs')]))
     if snapshot['date'] != primary['date']:
         raise ValueError('策略与日线快照日期不符')
-    primary.update(id='base', name='知行砖型反转')
+    if str(snapshot['timing']['date']) != primary['date']:
+        raise ValueError('择时与选股日期不一致')
+    primary.update(id='base', name='知行砖型反转', timing=snapshot['timing'])
     groups = [primary]
     charts = primary['charts'].copy()
     names = {}
@@ -212,6 +214,7 @@ def process(path, date, replay_days):
     directory.mkdir(exist_ok=True)
     market.snapshot(path, directory, date, BAR, SYMBOL)
     groups = prepare(path, primary, directory)
+    save_timing(primary['timing'], directory)
     ranking.attach_all(path, groups, directory, fetch, BAR)
     bundles = {}
     for result in groups:
@@ -227,6 +230,21 @@ def process(path, date, replay_days):
                    + json.dumps(bundles.pop('base')['report']) + ';\nwindow.noteScans='
                    + json.dumps(bundles) + ';', encoding='utf8')
     tmp.replace(directory / 'latest.js')
+
+
+def save_timing(timing, directory):
+    """Keep the close's simulated batch separate from the frozen daily score rankings."""
+    folder = directory / 'timing' / timing['policy']['id']
+    folder.mkdir(parents=True, exist_ok=True)
+    target = folder / (str(timing['date']) + '.json')
+    if target.exists():
+        if json.loads(target.read_text(encoding='utf8'))['decision'] != timing:
+            raise ValueError('同一规则的择时归档有差异，请核对行情或使用新规则标识')
+        return
+    record = dict(generated=dt.datetime.now(CST).isoformat(timespec='seconds'), decision=timing)
+    tmp = target.with_suffix('.tmp')
+    tmp.write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding='utf8')
+    tmp.replace(target)
 
 
 def main():

@@ -1,5 +1,6 @@
 // Research engine. Time is an integer trading-session index. Prices are in currency units.
 const lab = require("./lab.js");
+const { liquidity, rank } = require("./liquidity.cjs");
 const fs = require("node:fs");
 const path = require("node:path");
 const capital = 1_000_000;
@@ -42,7 +43,6 @@ function china(m, actions) {
   for (const [code, a, volumes] of m.stocks) {
     const series = [];
     const splits = actions[code] || {};
-    const offset = volumes.length - a.length / 5;
     let pendingCash = 0,
       pendingBonus = 1;
     let j = 0;
@@ -61,14 +61,10 @@ function china(m, actions) {
         close = a[j + 4] / 100;
       const prior = (a[j - 1] / 100 - pendingCash) / pendingBonus;
       const limit = code.startsWith("sz30") ? 0.198 : 0.098;
-      let value = 0;
-      if (j >= 95)
-        for (let k = 0; k < 20; k++)
-          value += a[j - 5 * k + 4] * volumes[offset + j / 5 - k];
       series[i] = {
         open,
         close,
-        liquid: value / 2000,
+        liquid: liquidity(a, volumes, j),
         // Only opening information may be used to decide whether a buy fills.
         buy: !(prior > 0 && open / prior - 1 >= limit),
         sell: !(prior > 0 && close / prior - 1 <= -limit),
@@ -82,11 +78,7 @@ function china(m, actions) {
   }
   for (const { signals } of books) {
     signals.forEach((codes, i) =>
-      codes.sort(
-        (a, b) =>
-          quotes.get(b)[i].liquid - quotes.get(a)[i].liquid ||
-          a.localeCompare(b, "en"),
-      ),
+      rank(codes, (code) => quotes.get(code)[i].liquid),
     );
   }
   return {
@@ -213,8 +205,15 @@ function simulate(panel, book, options = {}) {
     lot = cn ? 100 : 0,
     cashDividend = false,
     trace = false,
+    sizing = null,
   } = options;
   if (delay < 1 || start < delay || hold < 2) throw Error("回测设置不合法");
+  if (
+    sizing !== null &&
+    (sizing.length !== dates.length ||
+      Array.from(sizing).some((x) => !Number.isFinite(x) || x < 0 || x > 1))
+  )
+    throw Error("仓位序列异常");
   const sleeves = Array.from({ length: hold }, () => ({
     cash: capital / hold,
     lots: [],
@@ -247,9 +246,11 @@ function simulate(panel, book, options = {}) {
       }
     const slot = sleeves[(i - start) % hold];
     const batch = book.signals[i - delay].slice(0, limit);
-    if (batch.length) {
+    // Read only the signal day's decision. Existing positions keep their exit rules.
+    const fraction = sizing === null ? 1 : sizing[i - delay];
+    if (batch.length && fraction > 0) {
       signals++;
-      const budget = slot.cash / batch.length;
+      const budget = (slot.cash * fraction) / batch.length;
       for (const code of batch) {
         const price = quotes.get(code)[i];
         if (!price?.buy) {
@@ -364,7 +365,7 @@ function simulate(panel, book, options = {}) {
 }
 module.exports = { china, outside, simulate, drawdown };
 
-function summary(panel, full, target) {
+function summary(panel, full, target, marketData) {
   const { market, dates, base, start, benchmark, books, meta } = panel;
   const cn = market === "cn";
   const axis = dates.slice(start - 1),
@@ -413,10 +414,14 @@ function summary(panel, full, target) {
     };
   });
   const data = { market, benchmark, meta, bm, axis, rows, dd: drawdown(bm) };
+  const comparison = cn
+    ? require("./timing.cjs").study(marketData, panel, simulate, trades, full)
+    : null;
+  if (cn) data.timing = comparison.timing;
   fs.writeFileSync(target + ".json", JSON.stringify(data));
   if (full) {
-    const write = (suffix, header, records) => {
-      const pathName = target + "-" + suffix + ".csv";
+    const write = (suffix, header, records, prefix = target) => {
+      const pathName = prefix + "-" + suffix + ".csv";
       fs.writeFileSync(
         pathName,
         "\ufeff" +
@@ -445,26 +450,30 @@ function summary(panel, full, target) {
       ],
       nav.map((line, i) => [...line, ...rows.map((r) => r.weights[i])]),
     );
-    write(
-      "trades",
-      [
-        "策略ID",
-        "策略",
-        "信号日",
-        "代码",
-        "买入日",
-        "开盘价",
-        "初始数量",
-        "含费成本",
-        "卖出或估值日",
-        "收盘或标记价格",
-        "最新数量",
-        "状态",
-        "净值金额",
-        "收益率(小数)",
-      ],
-      trades,
-    );
+    const tradeHeader = [
+      "策略ID",
+      "策略",
+      "信号日",
+      "代码",
+      "买入日",
+      "开盘价",
+      "初始数量",
+      "含费成本",
+      "卖出或估值日",
+      "收盘或标记价格",
+      "最新数量",
+      "状态",
+      "净值金额",
+      "收益率(小数)",
+    ];
+    write("trades", tradeHeader, trades);
+    if (cn)
+      write(
+        "trades",
+        [...tradeHeader, "方案", "当批资金比例(小数)"],
+        comparison.trades,
+        path.join(path.dirname(target), "timing"),
+      );
   }
 }
 if (require.main === module) {
@@ -478,7 +487,12 @@ if (require.main === module) {
   } else {
     panel = outside(load(input), market, Number(aux));
   }
-  summary(panel, mode === "full", target);
+  summary(
+    panel,
+    mode === "full",
+    target,
+    market === "cn" ? window.labMarket : null,
+  );
   console.log(
     market,
     panel.dates[panel.start],
