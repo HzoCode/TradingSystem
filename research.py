@@ -219,7 +219,7 @@ def run(path, timing_only=False):
 if __name__=='__main__':
     parser=argparse.ArgumentParser()
     parser.add_argument('--zip',type=Path,help='通达信 hsjday.zip，默认下载最新包')
-    parser.add_argument('--timing-only', action='store_true', help='仅生成六套策略择时离线报告和四份明细，不更新全市场看板')
+    parser.add_argument('--timing-only', action='store_true', help='仅生成六套策略择时离线报告和七份明细，不更新全市场看板')
     args=parser.parse_args()
     if args.zip:
         run(args.zip, args.timing_only)

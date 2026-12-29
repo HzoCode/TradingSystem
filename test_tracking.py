@@ -4,10 +4,31 @@ from pathlib import Path
 from zipfile import ZipFile
 
 from screen import BAR, SYMBOL, signal
-from tracking import measure, summarize, build
+from tracking import measure, summarize, build, entry_path
 
 
 class TrackingTests(unittest.TestCase):
+    def test_next_entry_marks_and_costs(self):
+        price, morning = entry_path('open', 1100, [1000, 1200, 950])
+        self.assertEqual(price, 11)
+        self.assertAlmostEqual(morning[0][0], 10 / (11 * 1.001) - 1)
+        self.assertAlmostEqual(morning[1][0], 12 * .999 / (11 * 1.001) - 1)
+        self.assertAlmostEqual(morning[2][1], 9.5 * .999 / 12 - 1)
+        price, late = entry_path('close', 1100, [1000, 1200, 950])
+        self.assertEqual(price, 10)
+        self.assertAlmostEqual(late[0][0], 1 / 1.001 - 1)
+        self.assertAlmostEqual(late[2][0], 9.5 * .999 / (10 * 1.001) - 1)
+        self.assertEqual(entry_path('close', 5, [1000, 1200, 950])[1], late)
+        self.assertEqual(entry_path('open', 1100, [1000])[1], morning[:1])
+        with self.assertRaises(ValueError):
+            entry_path('old', 1100, [1000])
+
+    def test_no_backfilling(self):
+        self.assertEqual(entry_path('open', None, []), (None, []))
+        self.assertEqual(entry_path('open', None, [100, 110]), (None, ['gap', 'gap']))
+        self.assertEqual(entry_path('close', 90, [None, 110]), (None, ['gap', 'gap']))
+        self.assertEqual(entry_path('open', 90, [100, None, 110])[1][1:], ['gap', 'gap'])
+
     def test_drawdown_and_return(self):
         results = measure(100, [120, 90, 105, 80, 130] + [130] * 15)
         self.assertAlmostEqual(results[1][0], .05)
@@ -43,3 +64,12 @@ class TrackingTests(unittest.TestCase):
             self.assertEqual(new[4], [None] * 5)
             self.assertAlmostEqual(old[4][0][0], .2)
             self.assertAlmostEqual(old[4][1][1], -.25)
+            for variant in report['execution'].values():
+                pending, filled = variant['groups']['live']
+                self.assertIsNone(pending[3])
+                self.assertEqual(pending[4], [None] * 5)
+                self.assertAlmostEqual(filled[3], 1.2)
+                self.assertAlmostEqual(filled[4][0][0], 1 / 1.001 - 1)
+                self.assertAlmostEqual(filled[4][1][0], 1.1 * .999 / (1.2 * 1.001) - 1)
+                self.assertIsNone(variant['stats']['live'][0]['win'])
+                self.assertEqual(variant['stats']['live'][1]['win'], 0)

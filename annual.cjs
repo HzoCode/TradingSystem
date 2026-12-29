@@ -65,8 +65,9 @@ function china(m, actions) {
         open,
         close,
         liquid: liquidity(a, volumes, j),
-        // Only opening information may be used to decide whether a buy fills.
+        // Each fill checks only its own auction proxy, never a later quote.
         buy: !(prior > 0 && open / prior - 1 >= limit),
+        buyClose: !(prior > 0 && close / prior - 1 >= limit),
         sell: !(prior > 0 && close / prior - 1 <= -limit),
       };
       pendingCash = 0;
@@ -206,8 +207,20 @@ function simulate(panel, book, options = {}) {
     cashDividend = false,
     trace = false,
     sizing = null,
+    entry = "open",
+    recordBatches = false,
   } = options;
-  if (delay < 1 || start < delay || hold < 2) throw Error("回测设置不合法");
+  if (
+    delay < 1 ||
+    start < delay ||
+    hold < 2 ||
+    !Number.isInteger(delay) ||
+    !Number.isInteger(hold) ||
+    !(entry === "open" || (cn && entry === "close"))
+  )
+    throw Error("回测设置不合法");
+  const eligible = entry === "open" ? "buy" : "buyClose";
+  const benchmarkEntry = entry === "open" ? panel.opens : base;
   if (
     sizing !== null &&
     (sizing.length !== dates.length ||
@@ -221,7 +234,8 @@ function simulate(panel, book, options = {}) {
   const weights = [0],
     curve = [1],
     closed = [],
-    journal = [];
+    journal = [],
+    batches = [];
   let matched = 0,
     entered = 0,
     skipOpen = 0,
@@ -248,23 +262,31 @@ function simulate(panel, book, options = {}) {
     const batch = book.signals[i - delay].slice(0, limit);
     // Read only the signal day's decision. Existing positions keep their exit rules.
     const fraction = sizing === null ? 1 : sizing[i - delay];
+    // The budget is known at the signal close. Today's sale proceeds cannot
+    // be spent in the same auction. Measure new cash outlay against prior NAV.
+    const free = slot.cash;
+    const priorCapital = capital * curve.at(-1);
+    const planned = batch.length ? free * fraction : 0;
+    const bought = [];
     if (batch.length && fraction > 0) {
       signals++;
-      const budget = (slot.cash * fraction) / batch.length;
+      const budget = planned / batch.length;
       for (const code of batch) {
         const price = quotes.get(code)[i];
-        if (!price?.buy) {
+        if (!price?.[eligible]) {
           skipOpen++;
           continue;
         }
-        const qty0 = budget / (price.open * (1 + cost));
+        const fill = price[entry];
+        const qty0 = budget / (fill * (1 + cost));
         const qty = lot ? Math.floor(qty0 / lot) * lot : qty0;
         if (!(qty > 0)) {
           skipLot++;
           continue;
         }
-        const spent = qty * price.open * (1 + cost);
-        fees += qty * price.open * cost;
+        const spent = qty * fill * (1 + cost);
+        if (recordBatches) bought.push(code);
+        fees += qty * fill * cost;
         slot.cash -= spent;
         slot.lots.push({
           code,
@@ -272,13 +294,29 @@ function simulate(panel, book, options = {}) {
           qty,
           qty0: qty,
           budget: spent,
-          mark: price.open,
+          mark: fill,
           income: 0,
         });
         entered++;
       }
       if (slot.cash < -1e-5) throw Error("现金透支");
       if (slot.cash < 1e-8) slot.cash = 0;
+    }
+    if (recordBatches) {
+      const spent = free - slot.cash;
+      batches.push({
+        signal: dates[i - delay],
+        date: dates[i],
+        sleeve: ((i - start) % hold) + 1,
+        free,
+        priorCapital,
+        fraction,
+        planned,
+        spent,
+        stake: spent / priorCapital,
+        candidates: batch,
+        bought,
+      });
     }
     let cash = 0,
       equity = 0,
@@ -292,10 +330,10 @@ function simulate(panel, book, options = {}) {
         if (due && !sell) deferred++;
         const value = pos.qty * pos.mark * (sell ? 1 - cost : 1) + pos.income;
         const pnl = value / pos.budget - 1;
-        if ((sell || i === dates.length - 1) && panel.opens) {
+        if ((sell || i === dates.length - 1) && benchmarkEntry) {
           matched +=
             pos.budget *
-            (((base[i] / panel.opens[pos.entry]) * (sell ? 1 - cost : 1)) /
+            (((base[i] / benchmarkEntry[pos.entry]) * (sell ? 1 - cost : 1)) /
               (1 + cost) -
               1);
         }
@@ -306,7 +344,7 @@ function simulate(panel, book, options = {}) {
             dates[pos.entry - delay],
             pos.code,
             dates[pos.entry],
-            quotes.get(pos.code)[pos.entry].open,
+            quotes.get(pos.code)[pos.entry][entry],
             pos.qty0,
             pos.budget,
             dates[i],
@@ -355,12 +393,13 @@ function simulate(panel, book, options = {}) {
     signals,
     exposure: exposure / (dates.length - start),
     adjustments,
-    matched: panel.opens ? matched / capital : null,
+    matched: benchmarkEntry ? matched / capital : null,
     stale: stale.length,
     fees: fees / capital,
     curve,
     journal,
     weights,
+    ...(recordBatches ? { batches } : {}),
   };
 }
 module.exports = { china, outside, simulate, drawdown };
@@ -375,6 +414,7 @@ function summary(panel, full, target, marketData) {
   const rows = books.map((book) => {
     const { journal, curve, weights, ...stats } = simulate(panel, book, {
       trace: full,
+      recordBatches: full && cn && !book.candidate,
     });
     const result = {
       id: book.id,
@@ -472,6 +512,13 @@ function summary(panel, full, target, marketData) {
         "trades",
         [...tradeHeader, "方案", "当批资金比例(小数)"],
         comparison.trades,
+        path.join(path.dirname(target), "timing"),
+      );
+    if (cn)
+      write(
+        "close-trades",
+        tradeHeader.map((h) => (h === "开盘价" ? "买入收盘价" : h)),
+        comparison.closeTrades,
         path.join(path.dirname(target), "timing"),
       );
   }

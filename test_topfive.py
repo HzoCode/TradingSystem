@@ -5,10 +5,42 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from topfive import freeze, cohort, export_leaders
+from topfive import freeze, cohort, export_leaders, entry_comparison, export_entries
 
 
 class TopTests(unittest.TestCase):
+    def test_price_comparison(self):
+        b = dict(picks=[dict(code='a', name='A'), dict(code='b', name='B')],
+                 date='20261228', dates=['20261229', '20261230'], gate=False, poolSize=2)
+        prices = {'a': {20261229: 110, 20261230: 115}, 'b': {20261230: 100}}
+        opens = {'a': {20261229: 105}, 'b': {20261230: 98}}
+        def compare(record, mode):
+            return entry_comparison(record, list(prices), mode, prices, opens,
+                                    {20261229: 220, 20261230: 225}, {20261229: 210})
+        morning = compare(b, 'open')
+        late = compare(b, 'close')
+        self.assertAlmostEqual(morning['index'][0], 220 / 210 - 1)
+        self.assertEqual(late['index'][0], 0)
+        self.assertEqual(morning['poolN'], [1, 1])
+        self.assertEqual(morning['mean'], [None, None])
+        self.assertEqual(late['picks'][0]['entryPrice'], 1.1)
+        self.assertAlmostEqual(morning['poolMean'][0], 110 / (105 * 1.001) - 1)
+        self.assertAlmostEqual(late['poolMean'][1], 115 * .999 / (110 * 1.001) - 1)
+        b['execution'] = dict(open=morning, close=late)
+        pending = dict(b, date='20261230', dates=[])
+        pending['execution'] = dict(open=compare(pending, 'open'), close=compare(pending, 'close'))
+        groups = dict(V2=dict(scan=dict(name='四日强势反转'), report=dict(top5=[pending, b])))
+        with TemporaryDirectory() as d:
+            export_entries(Path(d), groups)
+            with (Path(d)/'top1-entry.csv').open(encoding='utf-8-sig') as f:
+                rows = list(csv.reader(f))
+            self.assertEqual(len(rows), 7)
+            self.assertTrue(all(len(r) == len(rows[0]) for r in rows))
+            self.assertEqual(rows[1][10], '未到期')
+            self.assertEqual(rows[3][2], '暂停新开仓')
+            self.assertEqual(rows[3][10], '仅浮盈亏')
+            self.assertEqual(rows[4][10], '假设卖出净收益')
+
     def test_frozen(self):
         with TemporaryDirectory() as d:
             root = Path(d)

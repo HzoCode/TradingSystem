@@ -5,6 +5,7 @@ import json
 import statistics
 import zipfile
 from bisect import bisect_right
+from tracking import ENTRY_LABELS, entry_path
 
 START = '20261228'
 WINDOW = 30
@@ -63,7 +64,31 @@ def cohort(record, days, benchmark, prices):
     return record
 
 
-def build(path, directory, today, bar):
+def entry_comparison(record, pool, mode, prices, opens, benchmark, index_opens):
+    """Hold the original ranks fixed. Compare starting prices, not portfolio fills."""
+    future = list(map(int, record['dates']))
+    first = future[0] if future else None
+    index_price = (index_opens if mode == 'open' else benchmark).get(first)
+    paths = {}
+    for c in pool:
+        series = prices.get(c, {})
+        price, observations = entry_path(mode, opens.get(c, {}).get(first),
+                                         [series.get(d) for d in future])
+        paths[c] = dict(entryPrice=price, returns=[
+            v[0] if isinstance(v, list) else None for v in observations])
+    picks = [paths[p['code']] for p in record['picks']]
+    top, all_mean, counts = [], [], []
+    for i in range(len(future)):
+        selected = [p['returns'][i] for p in picks]
+        top.append(statistics.mean(selected) if None not in selected else None)
+        values = [p['returns'][i] for p in paths.values() if p['returns'][i] is not None]
+        counts.append(len(values))
+        all_mean.append(statistics.mean(values) if values else None)
+    return dict(picks=picks, mean=top, poolMean=all_mean, poolN=counts,
+                index=[gain(index_price, benchmark[d]) for d in future])
+
+
+def build(path, directory, today, bar, timing_dir=None):
     freeze(directory, today)
     entries = [json.loads(f.read_text(encoding='utf8')) for f in
                sorted(directory.glob('top5-????????.json'), reverse=True)
@@ -72,17 +97,34 @@ def build(path, directory, today, bar):
         return []
     with zipfile.ZipFile(path) as z:
         files = {n.replace('\\', '/').split('/')[-1]: n for n in z.namelist()}
-        def read(code):
+        def read(code, since=0):
             entry = files.get(code+'.day')
-            return {b[0]: b[4] for b in bar.iter_unpack(z.read(entry))
-                    if b[6] and b[0] <= int(today['date'])} if entry else {}
-        benchmark = read('sh000300')
+            closes, opens = {}, {}
+            if entry:
+                for b in bar.iter_unpack(z.read(entry)):
+                    if b[6] and since <= b[0] <= int(today['date']):
+                        closes[b[0]], opens[b[0]] = b[4], b[1]
+            return closes, opens
+        benchmark, index_opens = read('sh000300')
         days = sorted(benchmark)
-        if days[-1] != int(today['date']) or days[-61:] != sorted(read('sh000001'))[-61:]:
+        if days[-1] != int(today['date']) or days[-61:] != sorted(read('sh000001')[0])[-61:]:
             raise ValueError('TOP 5 基准日期不一致')
-        prices = {c: read(c) for c in {c for entry in entries for c in entry['pool']}}
+        start = days[max(0, bisect_right(days, int(entries[-1]['date'])) - 1 - WINDOW)]
+        prices, opens = {}, {}
+        for c in {c for entry in entries for c in entry['pool']}:
+            prices[c], opens[c] = read(c, start)
         for entry in entries:
+            pool = entry['pool']
             cohort(entry, days, benchmark, prices)
+            entry['execution'] = {mode: entry_comparison(
+                entry, pool, mode, prices, opens, benchmark, index_opens) for mode in ENTRY_LABELS}
+            if timing_dir:
+                source = timing_dir / (entry['date'] + '.json')
+                if source.exists():
+                    state = json.loads(source.read_text(encoding='utf8'))['decision']
+                    if str(state['date']) != entry['date']:
+                        raise ValueError('择时记录日期与入选日不一致')
+                    entry['gate'] = state['gate']
     export(directory, entries)
     print('TOP 5 批次', len(entries), '最近入选日', entries[0]['date'],
           '已观察交易日', len(entries[0]['dates']))
@@ -139,4 +181,35 @@ def export_leaders(directory, bundles):
                     gaps = ['缺行情' if first is None or v is None else round(100*(first-v),6)
                             for v in others]
                     w.writerow(base+[d, f'T+{i+1}', fmt(first), *map(fmt,others), *gaps, b['poolN'][i]])
+    tmp.replace(dest)
+
+
+def export_entries(directory, bundles):
+    """Keep the original close-to-close export intact for prior observations."""
+    dest = directory / 'top1-entry.csv'
+    tmp = dest.with_suffix('.tmp')
+    with tmp.open('w', encoding='utf-8-sig', newline='') as stream:
+        w = csv.writer(stream)
+        w.writerow(['策略', '入选日', '择时', '假设买点', '买入日', '第一名代码', '名称',
+                    '第一名买入价', '观察日', '进度', '口径', 'TOP 1', 'TOP 5等权',
+                    '全部入选等权', '沪深300', '超额对沪深300(百分点)', '全部有效数', '入选总数'])
+        for group in bundles.values():
+            for b in group['report']['top5']:
+                leader = b['picks'][0]
+                gate = {True: '允许开仓', False: '暂停新开仓', None: '无记录'}[b.get('gate')]
+                for mode, data in b['execution'].items():
+                    first = data['picks'][0]
+                    base = [group['scan']['name'], b['date'], gate, ENTRY_LABELS[mode],
+                            b['dates'][0] if b['dates'] else '', leader['code'], leader['name'],
+                            first['entryPrice']]
+                    if not b['dates']:
+                        w.writerow(base + ['', 'T+0'] + ['未到期'] * 6 + ['', b['poolSize']])
+                    for i, day in enumerate(b['dates']):
+                        values = [first['returns'][i], data['mean'][i], data['poolMean'][i],
+                                  data['index'][i]]
+                        extra = (round((values[0]-values[-1])*100, 6)
+                                 if None not in (values[0], values[-1]) else '缺行情')
+                        w.writerow(base + [day, f'T+{i+1}', '假设卖出净收益' if i else '仅浮盈亏'] +
+                                   ['缺行情' if v is None else f'{v:.6%}' for v in values] +
+                                   [extra, data['poolN'][i], b['poolSize']])
     tmp.replace(dest)

@@ -10,6 +10,7 @@ const block = (o, c = o, buy = true, sell = true) => ({
   open: o,
   close: c,
   buy,
+  buyClose: buy,
   sell,
 });
 function panel(quotes, events = [], base = quotes.map(() => 100)) {
@@ -50,6 +51,49 @@ near(study(p, { cost: 0.001, lot: 0 }).pnl, ((1.2 * 0.999) / 1.001 - 1) / 2);
 near(study(p, { delay: 2 }).journal[0][5], 11);
 assert.throws(() => study(p, { delay: 0 }));
 assert.equal(study(p, {}, [4]).entered, 0);
+// Both auctions act on yesterday's signal. Close entry skips the first day's
+// intraday move, including for the matched index. Sell dates stay fixed.
+const end = study(p, { entry: "close", lot: 0, recordBatches: true });
+near(end.curve[1], 1);
+near(end.pnl, (12 / 11 - 1) / 2);
+near(end.matched, (115 / 110 - 1) / 2);
+assert.deepEqual(end.journal[0].slice(2, 6), [1, "A", 2, 11]);
+assert.equal(end.journal[0][8], 3);
+assert.equal(end.batches[0].date, 2);
+near(end.batches[0].stake, 0.5);
+near(end.batches[0].free, 500000);
+near(end.batches[1].priorCapital, 1000000);
+assert.deepEqual(end.batches[0].bought, ["A"]);
+assert.equal(end.batches[1].planned, 0);
+assert.throws(() => study(p, { entry: "signal" }));
+assert.throws(() => study(p, { entry: "close", hold: 1 }));
+assert.throws(() => study(p, { entry: "close", delay: 0 }));
+const terminal = study(p, { entry: "close", cost: 0.001, lot: 0 }, [3]);
+assert.equal(terminal.win, null);
+assert.equal(terminal.closed, 0);
+near(terminal.pnl, (1 / 1.001 - 1) / 2);
+const gated = study(
+  p,
+  { recordBatches: true, cost: 0.001, sizing: [0, 0.75, 0, 0, 0] },
+  [1, 2],
+);
+near(gated.batches[0].planned, 375000);
+near(gated.batches[0].spent, 37400 * 10 * 1.001);
+near(gated.batches[0].stake, gated.batches[0].spent / 1e6);
+near(gated.batches[1].priorCapital, 1e6 * gated.curve[1]);
+assert.equal(gated.batches[1].spent, 0);
+assert.deepEqual(gated.batches[1].candidates, ["A"]);
+assert.deepEqual(gated.batches[1].bought, []);
+for (const buy of [true, false]) {
+  const split = panel([
+    null,
+    block(10),
+    { ...block(10, 11, buy), buyClose: !buy },
+    block(11, 12),
+  ]);
+  assert.equal(study(split).entered, Number(buy));
+  assert.equal(study(split, { entry: "close" }).entered, Number(!buy));
+}
 // The same lag determines both stock and size. The next close may shut the
 // gate without liquidating an existing lot or changing its exit.
 const half = study(p, { sizing: [0, 0.5, 0, 0, 1] }, [1, 2, 3]);
@@ -227,6 +271,8 @@ assert.deepEqual(calm(old).signals[1], ["sh600002", "sz300001", "sh600001"]);
 assert.deepEqual(calm(old).signals[1], calm(up).signals[1]);
 assert(!up.quotes.get("sh600001")[2].buy);
 assert(up.quotes.get("sz300001")[2].buy);
+assert(!up.quotes.get("sh600001")[2].buyClose);
+assert(up.quotes.get("sz300001")[2].buyClose);
 const chart = (delta) =>
   Array.from({ length: 80 }, (_, i) => [
     i,
@@ -263,12 +309,47 @@ if (fs.existsSync(__dirname + "/results/annual.js")) {
       assert.equal(r.only.signals, r.after.signals);
       assert(r.after.signals <= t.allowed);
       const base = cn.rows.find((a) => a.id === r.id);
-      for (const x of [base, r.only, r.after, r.fixed]) {
+      for (const x of [base, r.only, r.after, r.fixed, r.late].filter(
+        Boolean,
+      )) {
         near(x.curve.at(-1) - 1, x.pnl);
         near(x.excess, x.pnl - cn.bm.at(-1) + 1);
         near(drawdown(x.curve), x.drawdown);
         assert.equal(x.weights.length, axis.length);
         assert(x.weights.every((y) => y >= 0 && y <= 1));
+        if (x.batches) {
+          assert.equal(x.batches.length, axis.length - 1);
+          const stakes = [];
+          for (const [i, b] of x.batches.entries()) {
+            assert.equal(b.signal, axis[i]);
+            assert.equal(b.date, axis[i + 1]);
+            assert.equal(b.sleeve, (i % 5) + 1);
+            assert.deepEqual(b.candidates, r.after.batches[i].candidates);
+            near(b.priorCapital, x.curve[i] * 1e6);
+            near(b.stake, b.spent / b.priorCapital);
+            if (x === r.late || x === r.after)
+              near(b.fraction, t.states[i].weight);
+            if (b.bought.length) stakes.push(b.stake);
+            const costs = Object.values(b.fills).map(([price, qty, cost]) => {
+              near(cost, price * qty * 1.001);
+              assert.equal(qty % 100, 0);
+              return cost;
+            });
+            near(
+              costs.reduce((a, v) => a + v, 0),
+              b.spent,
+            );
+          }
+          assert.equal(x.stakeStats.count, stakes.length);
+          if (stakes.length) {
+            near(
+              x.stakeStats.avg,
+              stakes.reduce((a, v) => a + v, 0) / stakes.length,
+            );
+            near(x.stakeStats.low, Math.min(...stakes));
+            near(x.stakeStats.high, Math.max(...stakes));
+          }
+        }
         assert.equal(
           x.flatTail,
           x.weights.length -

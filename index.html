@@ -941,11 +941,10 @@
         return '<section class="box panel"><h2>知行多空线 · 砖型反转</h2><p>暂无本地结果。盘后运行 python3 screen.py，再刷新本页。</p></section>';
       const { date, counts, eligible, rows } = data;
       const total = Object.values(counts).reduce((a, b) => a + b, 0);
-      return `<section class="box panel">
+      return `${Timing.scan(data,strategyKey)}<section class="box panel">
 <div class="row"><h2>${esc(strategyName())}</h2><a class="link" href="${dataPath()}${date}.csv" download>下载 CSV</a></div>
 <p class="scanLine">${dayLabel(date)} · 入选 ${rows.length} 只 · 有效股票 ${eligible} / ${total} · 通达信不复权日线</p>
 <details><summary>查看筛选条件和数据口径</summary><p>60、00、30 开头，当天成交量大于零，至少 114 根有效日线。保留 ST 股票。\n${esc([...Lab.seeds, ...Lab.notes].find((v) => v.id === strategyKey)?.memo || "昨日绿柱、今日红柱，红柱高度至少为绿柱的 2/3。收盘价不低于黄线，双重 EMA10 高于黄线，DIF ≥ 0，上下影线分别不超过振幅的一半。未启用连续 4 天强势条件。")}\n已评分的股票按分数降序排列，同分按代码排列，价格单位为元。更新后刷新页面查看。</p></details>
-${Timing.scan(data,strategyKey)}
 ${reviewPanel(data)}<input type="search" id="filter" placeholder="搜索股票代码或简称" aria-label="筛选股票">
 <div id="tickerTools"><div class="stockNav"><button id="prevStock" class="btn" aria-label="上一只">‹</button><select id="ticker" aria-label="切换股票"></select><button id="nextStock" class="btn" aria-label="下一只">›</button></div><small>近 30 个交易日 · 日 K 线 · 不复权</small></div>
 <div id="stockReview"></div><div id="candles"></div>
@@ -959,31 +958,34 @@ ${rankedRows(data)
 </tbody></table></div><p id="empty" ${rows.length ? "hidden" : ""}>没有匹配的股票</p></section>`;
     }
     function trackingPage() {
-      const report = selection().report;
+      if (!hasEntries()) trackingBasis = "signal";
+      const report = selectedReport(selection().report);
       if (!report)
         return '<section class="box panel">暂无跟踪数据，请在盘后运行 screen.py。</section>';
       return (
+        basisPanel() +
         leaderSection() +
         topSection(report) +
-        `<details class="trackGroup box" ${report.top5?.length ? "" : "open"}><summary>逐笔信号与周期胜率 · ${esc(strategyName())}</summary>
+        `<details class="trackGroup box" ${report.top5?.length ? "" : "open"}><summary>逐笔信号与周期胜率 · ${esc(strategyName())} · ${entryLabel()}</summary>
 <section class="box panel">
-<div class="row"><h2>${esc(strategyName())}</h2><a class="link" href="${dataPath()}tracking.csv" download>导出全部 CSV</a></div>
-<p>统计至 ${dayLabel(report.date)} · 通达信不复权收盘价</p>
+<div class="row"><h2>${esc(strategyName())}</h2><a class="link" href="${dataPath()}tracking${isObservation()?"":"-"+trackingBasis}.csv" download>导出全部 CSV</a></div>
+<p>统计至 ${dayLabel(report.date)} · 通达信日线 · ${entryLabel()}起算${isObservation()?"":" · T+1 不计胜率"}</p>
 <div class="controls">
 <select id="source" aria-label="信号来源"><option value="live">每日选股（${report.groups.live.length}）</option>${report.top5?.length ? '<option value="first">仅 TOP 1</option><option value="best">仅 TOP 5</option>' : ""}${report.groups.replay.length ? '<option value="replay">历史回放（' + report.groups.replay.length + "）</option>" : ""}</select>
 <select id="batch" aria-label="入选日"></select>
 <input type="search" id="query" placeholder="股票代码或简称" aria-label="股票代码或简称"></div>
 <p id="caption"></p>
 <div class="scroll"><table><thead><tr><th>交易日</th><th>有效样本</th><th>未到期</th><th>缺行情</th><th>平均收益率</th><th>胜率</th><th>最大回撤</th></tr></thead><tbody id="summary"></tbody></table></div>
-<details><summary>统计口径与限制</summary><p>每个入选日和股票代码算一条信号，按沪深交易日计时。收益以入选日收盘价为基准，按信号等权平均。收益严格大于零算胜，持平计入分母。\n从入选收盘到目标日，逐日计算收盘价相对此前最高收盘价的跌幅。汇总显示该周期内单条信号最深的回撤，不代表组合回撤。\n未到期或期间停牌、缺行情的样本不参与该周期统计。历史回放按当时及此前的日线重算，仅显示股票代码。未计分红送转、费用、滑点或成交限制，信号表现不等同于实际交易收益。</p></details>
+<details><summary>统计口径与限制</summary><p>按信号等权统计，从入选日 T 数交易日。${isObservation()?"入选收盘到目标日收盘的涨跌不计费用。":"以次日买入成本为起点，T+1 只计买入费，T+2 起假设按观察日收盘卖出，单边费用 0.10%。"}收益为正算胜，持平计入分母。最大回撤取单条信号从起算点至目标日的最深跌幅，以每日收盘估值和目标日净值计算。</p>
+<p>未到期、缺价或期间停牌不纳入有效样本。历史回放按信号日及此前的日线重算。暂停开仓的信号也参与观察，未模拟分红送转、滑点或成交限制。</p></details>
 </section>
 <section class="box panel"><div class="row"><h2>信号明细</h2><small>收益率 / 最大回撤</small></div>
-<div class="scroll"><table><thead><tr><th>股票</th><th>入选日</th><th>收盘价</th>${report.periods.map((n) => `<th>T+${n}</th>`).join("")}</tr></thead><tbody id="signals"></tbody></table></div>
+<div class="scroll"><table><thead><tr><th>股票</th><th>入选日</th><th>${entryLabel()}</th>${report.periods.map((n) => `<th>T+${n}${n===1&&!isObservation()?" 浮盈亏":""}</th>`).join("")}</tr></thead><tbody id="signals"></tbody></table></div>
 <div class="row" style="margin-top:16px"><button class="btn" id="prev">上一页</button><small id="counter"></small><button class="btn" id="next">下一页</button></div></section>`
       );
     }
     function setupTracking() {
-      const report = selection().report;
+      const report = selectedReport(selection().report);
       if (!report) return;
       setupTop(report);
       setupLeaders();
@@ -1006,7 +1008,7 @@ ${rankedRows(data)
           .slice(offset, offset + size)
           .map(
             ([d, code, name, price, values]) =>
-              `<tr><td>${name ? esc(name) + "<br><small>" + esc(code) + "</small>" : esc(code)}</td><td>${dayLabel(d)}</td><td>${price.toFixed(2)}</td>${values.map((v) => `<td>${Array.isArray(v) ? signed(v[0]) + "<br><small>" + percent(v[1]) + "</small>" : "<small>" + (v ? "缺行情" : "未到期") + "</small>"}</td>`).join("")}</tr>`,
+              `<tr><td>${name ? esc(name) + "<br><small>" + esc(code) + "</small>" : esc(code)}</td><td>${dayLabel(d)}</td><td>${price?.toFixed(2) ?? "—"}</td>${values.map((v) => `<td>${Array.isArray(v) ? signed(v[0]) + "<br><small>" + percent(v[1]) + "</small>" : "<small>" + (v ? "缺行情" : "未到期") + "</small>"}</td>`).join("")}</tr>`,
           )
           .join("");
         $("#counter").textContent = rows.length
@@ -1037,7 +1039,7 @@ ${rankedRows(data)
                   pending: values.filter((x) => x === null).length,
                   gaps: values.filter((x) => x === "gap").length,
                   mean: n ? ok.reduce((a, x) => a + x[0], 0) / n : null,
-                  win: n ? ok.filter((x) => x[0] > 0).length / n : null,
+                  win: n && (i > 0 || isObservation()) ? ok.filter((x) => x[0] > 0).length / n : null,
                   worst: n ? ok.reduce((a, x) => Math.min(a, x[1]), 0) : null,
                 };
               });
@@ -1059,7 +1061,7 @@ ${rankedRows(data)
         $("#summary").innerHTML = stats
           .map(
             (s, i) =>
-              `<tr><td><b>T+${report.periods[i]}</b></td><td>${s.n}</td><td>${s.pending}</td><td>${s.gaps}</td><td>${signed(s.mean)}</td><td>${s.n ? `<span class="meter"><i style="width:${percent(s.win)}"></i></span>` : ""}${percent(s.win)}</td><td>${percent(s.worst)}</td></tr>`,
+              `<tr><td><b>T+${report.periods[i]}${i===0&&!isObservation()?" 浮盈亏":""}</b></td><td>${s.n}</td><td>${s.pending}</td><td>${s.gaps}</td><td>${signed(s.mean)}</td><td>${s.win != null ? `<span class="meter"><i style="width:${percent(s.win)}"></i></span>` : ""}${percent(s.win)}</td><td>${percent(s.worst)}</td></tr>`,
           )
           .join("");
         show();
@@ -1275,6 +1277,22 @@ ${rankedRows(data)
       if (!b) return;
       const i = Number(b.dataset.id);
       switch (b.dataset.do) {
+        case "basis": {
+          const expanded = $(".trackGroup")?.open;
+          const source = $("#source")?.value, date = $("#batch")?.value;
+          const query = $("#query")?.value;
+          trackingBasis = b.dataset.key;
+          render();
+          if (source) {
+            $(".trackGroup").open = expanded;
+            $("#source").value = source;
+            $("#source").onchange();
+            $("#batch").value = date;
+            $("#query").value = query;
+            $("#batch").onchange();
+          }
+          break;
+        }
         case "strategy":
           strategyKey = b.dataset.key;
           render();

@@ -215,16 +215,18 @@ def process(path, date, replay_days):
     market.snapshot(path, directory, date, BAR, SYMBOL)
     groups = prepare(path, primary, directory)
     save_timing(primary['timing'], directory)
+    timing_dir = directory / 'timing' / primary['timing']['policy']['id']
     ranking.attach_all(path, groups, directory, fetch, BAR)
     bundles = {}
     for result in groups:
         folder = directory if result is primary else directory / result['id']
         report = tracking.build(path, folder, result, replay_days if result is primary else 0,
                                 BAR, SYMBOL, signal)
-        report['top5'] = topfive.build(path, folder, result, BAR)
+        report['top5'] = topfive.build(path, folder, result, BAR, timing_dir)
         publish(result, folder, report)
         bundles[result['id']] = dict(scan=result, report=report)
     topfive.export_leaders(directory, bundles)
+    topfive.export_entries(directory, bundles)
     tmp = directory / 'latest.tmp'
     tmp.write_text('window.dailyScan=' + json.dumps(primary) + ';\nwindow.tracking='
                    + json.dumps(bundles.pop('base')['report']) + ';\nwindow.noteScans='

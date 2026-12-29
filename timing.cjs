@@ -32,12 +32,14 @@ function study(market, panel, simulate, originalTrades, full) {
     .filter((row) => ids.has(row[0]))
     .map((row) => [...row, "原版", 1]);
   const index = new Map(panel.dates.map((d, i) => [d, i]));
+  const closeTrades = [];
   const rows = books.map((book) => {
     const run = (sizing, opts = {}) =>
       simulate(panel, book, { sizing, ...opts });
     function variant(sizing, label) {
       const { curve, weights, journal, ...metrics } = run(sizing, {
         trace: full,
+        recordBatches: full && sizing !== null && label !== "等仓位对照",
       });
       if (!full) return metrics;
       for (const row of journal)
@@ -52,6 +54,15 @@ function study(market, panel, simulate, originalTrades, full) {
     };
     if (full) {
       result.next = plan(book.signals.at(-1), states.at(-1));
+      // Counterfactual: same stocks, same previous close's decision and exit
+      // date. Only the entry auction and therefore fills and cash paths differ.
+      const { journal, ...late } = run(after, {
+        entry: "close",
+        trace: true,
+        recordBatches: true,
+      });
+      result.late = late;
+      closeTrades.push(...journal);
       Object.assign(result.after, {
         double: run(after, { cost: 0.002 }).pnl,
         delay: run(after, { delay: 2 }).pnl,
@@ -78,6 +89,6 @@ function study(market, panel, simulate, originalTrades, full) {
   };
   // Aligned with the NAV axis. Last close is for the NEXT session, never P&L.
   if (full) timing.states = states.slice(panel.start - 1);
-  return { timing, trades };
+  return { timing, trades, closeTrades };
 }
 module.exports = { study, matchExposure };

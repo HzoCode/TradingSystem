@@ -50,7 +50,7 @@ function overview() {
       bars.slice(-30).map((r) => r[4]),
     ]);
   }
-  return `<div class="overview">
+  return `${Timing.home()}<div class="overview">
     <section class="box">
       <div class="row"><h2>目标资产配置</h2><button class="link" data-do="weights">${icon("edit", 15)}调整配置</button></div>
       <div class="homeBar">${weights.map((v, i) => `<span style="width:${v}%;background:${colors[i]}"></span>`).join("")}</div>

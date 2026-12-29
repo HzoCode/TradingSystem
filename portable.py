@@ -4,13 +4,14 @@ import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
+ENTRY_FILES = {'timing-entry.csv', 'timing-batches.csv', 'timing-close-trades.csv'}
 
 
 def build(encoded, directory):
     files = {'annual-summary.csv', 'timing-summary.csv', 'timing-market.csv'} | {
         f'{p}-{suffix}.csv' for p in ('cn', 'allocation', 'crypto', 'us', 'timing')
         for suffix in ('nav', 'trades')}
-    page(encoded, directory, files, '年度回测', '近一年策略回测',
+    page(encoded, directory, files | ENTRY_FILES, '年度回测', '近一年策略回测',
          '通达信、东方财富、天天基金、Yahoo Finance 和 Coinbase Exchange')
 
 
@@ -19,7 +20,7 @@ def build_timing(cn, directory):
     selected = {**cn, 'rows': [r for r in cn['rows'] if not r['candidate']]}
     report = dict(version=2, date=cn['axis'][-1], path='', single='timing', panels={'cn': selected})
     page(json.dumps(report, ensure_ascii=False, allow_nan=False, separators=(',', ':')),
-         directory, files, '择时对比', '市场择时与动态仓位', '通达信和东方财富')
+         directory, files | ENTRY_FILES, '择时对比', '市场择时与动态仓位', '通达信和东方财富')
 
 
 def page(encoded, directory, expected, filename, title, sources):

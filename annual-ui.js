@@ -297,22 +297,19 @@ const Annual = (() => {
     const timing = p.market === "timing",
       weights = timing && state.mode === "weight";
     const selected = timing ? r[state.target] : r;
+    const previous = timing ? Timing.comparison(r, state.target) : null;
     const lines = [
       {
         values: weights ? selected.weights : series(selected.curve),
         color: "#05796a",
-        label: timing
-          ? state.target === "after"
-            ? "择时控仓"
-            : "仅择时"
-          : "策略",
+        label: timing ? Timing.labels(state.target)[1] : "策略",
       },
     ];
     if (timing)
       lines.push({
-        values: weights ? r.before.weights : series(r.before.curve),
+        values: weights ? previous.weights : series(previous.curve),
         color: "#617998",
-        label: "原版",
+        label: Timing.labels(state.target)[0],
       });
     if (!weights)
       lines.push({
@@ -419,6 +416,7 @@ const Annual = (() => {
         (choice ? "/" + choice : "");
       if (location.hash !== hash) history.replaceState(null, "", hash);
       if (p.market === "timing") {
+        $("#timingSignal").innerHTML = Timing.signal(p, r);
         $("#yearRows").innerHTML = Timing.rows(p, r, state.target);
         $("#yearDetail").innerHTML = Timing.detail(
           r,
@@ -426,7 +424,8 @@ const Annual = (() => {
           state.target,
           p.timing,
         );
-        $("#timingEffect").innerHTML = Timing.effect(r, table);
+        $("#timingEffect").innerHTML = Timing.effect(r, table, state.target);
+        Timing.entryDetail(r, state.target, table);
         $("#yearChecks").innerHTML = Timing.checks(p, r, table);
         chart(p, r);
         return;
