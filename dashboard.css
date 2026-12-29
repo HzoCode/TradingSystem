@@ -1,0 +1,713 @@
+/* Shared dashboard navigation and annual research views */
+:root {
+  --ink: #152f30;
+  --mute: #5e7373;
+  --line: #e0e9e6;
+  --green: #057869;
+}
+body {
+  background: #f4f7f6;
+}
+main,
+header > div {
+  width: min(1190px, 93%);
+}
+header nav {
+  margin-left: 6%;
+  gap: clamp(12px, 2.2vw, 35px);
+  height: 68px;
+}
+header nav button {
+  font-size: 15px;
+  white-space: nowrap;
+}
+header .tools {
+  gap: 16px;
+}
+header .tools .avatar {
+  height: 31px;
+  width: 31px;
+}
+main {
+  padding: 25px 0 46px;
+}
+h1 {
+  font-size: 25px;
+  letter-spacing: 0;
+}
+h2 {
+  font-size: 18px;
+}
+.box {
+  border-radius: 15px;
+  box-shadow: 0 2px 5px #20392f03;
+}
+.panel {
+  padding: 22px 24px;
+}
+.pageHeading {
+  flex-wrap: wrap;
+}
+.pageHeading .date {
+  font-size: 13px;
+}
+.pageHeading .date + button {
+  margin-left: auto;
+}
+.segments {
+  display: inline-flex;
+  gap: 2px;
+  background: #e7eeeb;
+  padding: 3px;
+  border-radius: 10px;
+}
+.segments button {
+  white-space: nowrap;
+  padding: 6px 14px;
+  color: #526966;
+  font-size: 13px;
+  border-radius: 8px;
+}
+.segments button[aria-pressed="true"] {
+  font-weight: 650;
+  color: var(--green);
+  background: white;
+  box-shadow: 0 1px 4px #122c2620;
+}
+#labViews {
+  display: flex;
+  gap: 22px;
+}
+#labViews button {
+  font-size: 14px;
+  color: var(--mute);
+  padding: 6px 1px;
+  border-bottom: 2px solid transparent;
+}
+#labViews button[aria-pressed="true"] {
+  font-weight: 650;
+  color: var(--green);
+  border-color: var(--green);
+}
+.annual,
+.overview {
+  font-variant-numeric: tabular-nums;
+}
+.yearTop {
+  margin: 17px 0;
+  flex-wrap: wrap;
+}
+.yearTop small {
+  font-size: 13px;
+}
+.yearAlert {
+  margin-bottom: 12px;
+  color: #855720;
+}
+.yearLayout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.42fr) minmax(426px, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+#yearDetail {
+  padding: 22px 24px;
+  min-width: 0;
+  scroll-margin-top: 10px;
+}
+.yearTitle {
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.yearTitle h2 small,
+.yearList em,
+.chip {
+  font-size: 11px;
+  font-weight: 500;
+  color: #096e5e;
+  background: #e5f4ef;
+  vertical-align: middle;
+  display: inline-block;
+  padding: 2px 6px;
+  border-radius: 5px;
+}
+.yearTitle h2 small {
+  margin-left: 5px;
+}
+.yearList em {
+  font-style: normal;
+  padding: 0 4px;
+  line-height: 1.55;
+}
+.yearFacts {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  margin: 19px 0 17px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+}
+.yearFacts > div {
+  padding-left: 18px;
+  border-left: 1px solid var(--line);
+}
+.yearFacts > div:first-child {
+  border: 0;
+  padding-left: 0;
+}
+.yearFacts strong {
+  display: block;
+  font-size: clamp(19px, 1.72vw, 22px);
+  line-height: 1.4;
+  margin-top: 3px;
+}
+.yearFacts strong,
+.yearFacts strong b {
+  font-weight: 630;
+}
+.yearFacts small {
+  white-space: nowrap;
+}
+.yearKey {
+  font-size: 12px;
+  color: var(--mute);
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.yearKey i {
+  display: inline-block;
+  vertical-align: middle;
+  border-radius: 2px;
+  width: 14px;
+  height: 3px;
+  background: #05796a;
+  margin-right: 6px;
+}
+.yearKey i + i {
+  background: #aa792d;
+}
+.yearKey .segments {
+  background: #f1f4f3;
+}
+.yearKey button {
+  font-size: 12px;
+  padding: 3px 10px;
+}
+#annualPlot {
+  touch-action: pan-y;
+  cursor: crosshair;
+  margin-top: 8px;
+}
+#annualPlot svg {
+  display: block;
+}
+#annualPoint {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 18px;
+  color: var(--mute);
+  font-size: 12px;
+  margin: 6px 0 14px;
+}
+#annualPoint b:first-of-type {
+  color: var(--green);
+}
+#annualPoint b:last-of-type {
+  color: #98601b;
+}
+.yearSamples {
+  border-top: 1px solid var(--line);
+  padding: 12px 0 0;
+  color: var(--mute);
+  font-size: 13px;
+  line-height: 1.9;
+}
+.yearSamples b {
+  color: var(--ink);
+  white-space: nowrap;
+}
+.yearNote {
+  margin-top: 10px;
+  border-radius: 9px;
+  background: #f3f7f5;
+  padding: 10px 13px;
+  line-height: 1.65;
+  color: #415e59;
+}
+.yearList {
+  overflow: hidden;
+}
+.yearList > .row {
+  padding: 19px 20px 15px;
+}
+.yearList th,
+.yearList td {
+  font-size: 13px;
+  padding: 9px 11px;
+}
+.yearList td:first-child,
+.yearList th:first-child {
+  padding-left: 19px;
+}
+.yearList td:last-child,
+.yearList th:last-child {
+  padding-right: 18px;
+}
+.yearList td button {
+  font-weight: 560;
+  gap: 5px;
+}
+.yearList tbody tr {
+  cursor: pointer;
+}
+.yearList .yearCurrent {
+  background: #eaf6f1;
+  box-shadow: inset 3px 0 var(--green);
+}
+.yearList .yearCurrent button {
+  color: var(--green);
+  font-weight: 680;
+}
+.yearList > p {
+  padding: 12px 19px;
+  font-size: 12px;
+}
+#yearChecks {
+  margin-top: 16px;
+  padding: 2px 22px;
+}
+#yearChecks summary {
+  font-weight: 560;
+}
+#yearChecks details {
+  padding: 14px 0;
+}
+#yearChecks details:last-child {
+  border: 0;
+}
+#yearChecks .scroll {
+  margin: 10px 0;
+}
+#yearChecks table td,
+#yearChecks table th {
+  padding: 9px;
+}
+.yearRule {
+  padding: 15px 0;
+  border-bottom: 1px solid var(--line);
+  color: var(--mute);
+  line-height: 1.8;
+  font-size: 13px;
+}
+.yearRule b {
+  color: var(--ink);
+  margin-right: 10px;
+}
+.yearFiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 22px;
+  margin-top: 14px;
+}
+.yearFiles a {
+  font-size: 13px;
+}
+.overview {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin-top: 18px;
+}
+.overview .box {
+  padding: 21px 23px;
+  min-width: 0;
+}
+.overview .link {
+  font-size: 13px;
+}
+.homeTargets,
+.homeButtons {
+  display: flex;
+  gap: 13px;
+  align-items: center;
+}
+.homeTargets {
+  justify-content: space-between;
+}
+.homeTargets strong {
+  display: block;
+  font-size: 22px;
+}
+.homeButtons {
+  flex-wrap: wrap;
+  font-size: 13px;
+  margin-top: 16px;
+  color: var(--green);
+}
+.homeBar {
+  display: flex;
+  overflow: hidden;
+  border-radius: 8px;
+  height: 10px;
+  margin: 24px 0 14px;
+}
+.homeButtons button + button {
+  padding-left: 13px;
+  border-left: 1px solid var(--line);
+}
+.homePicks,
+.homeResults {
+  display: grid;
+  gap: 0;
+  margin-top: 10px;
+}
+.homeResults {
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  margin-top: 16px;
+}
+.homeResults button {
+  background: #f5f8f7;
+  border-radius: 10px;
+  display: block;
+  text-align: left;
+  padding: 11px 14px;
+}
+.homeResults strong {
+  display: block;
+  font-size: 18px;
+}
+.homeResults span {
+  display: block;
+  font-size: 13px;
+  color: var(--mute);
+}
+.homeResults small {
+  font-weight: 600;
+  color: var(--ink);
+}
+.homePicks button {
+  display: grid;
+  grid-template-columns: 1.35fr 0.7fr 1.2fr 0.65fr;
+  padding: 12px 0;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+}
+.homePicks button:last-child {
+  border: 0;
+}
+.homePicks button b {
+  text-align: right;
+  color: var(--green);
+}
+.homeMarkets button {
+  display: flex;
+  width: 100%;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+  justify-content: space-between;
+  text-align: left;
+}
+.homeMarkets span {
+  flex: 1;
+}
+.homeMarkets small {
+  font-weight: 400;
+  display: block;
+}
+.homeMarkets b {
+  min-width: 72px;
+  text-align: right;
+}
+.homeMarkets button:last-child {
+  border: 0;
+}
+.detailFold {
+  padding: 10px 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #f8faf9;
+  margin: 8px 0;
+}
+.detailFold .analysisBox {
+  padding: 0;
+  border: 0;
+  margin: 0;
+}
+.detailFold summary {
+  font-weight: 600;
+}
+.detailFold summary small {
+  font-weight: 400;
+  margin-left: 8px;
+}
+#tickerTools {
+  flex-wrap: wrap;
+}
+.leaders button {
+  min-width: 0;
+}
+.scanLine {
+  margin-top: 4px;
+}
+.trackGroup {
+  margin-top: 18px;
+  padding: 0;
+  border: none;
+}
+.trackGroup > summary {
+  font-size: 15px;
+  font-weight: 600;
+  padding: 15px 18px;
+}
+.trackGroup[open] {
+  padding-bottom: 10px;
+}
+.trackGroup section.box {
+  border: 0;
+  margin-top: 0;
+  box-shadow: none;
+}
+@media (max-width: 1040px) {
+  header nav {
+    margin: 4px 0 0;
+    gap: 4px;
+    height: 44px;
+  }
+  header nav button {
+    font-size: 14px;
+  }
+}
+@media (max-width: 990px) {
+  .yearLayout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .yearList td button {
+    font-size: 14px;
+  }
+  .overview {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 650px) {
+  main,
+  header > div {
+    width: 94%;
+  }
+  .panel {
+    padding: 16px;
+  }
+  header nav {
+    display: flex;
+    justify-content: space-between;
+  }
+  header nav button {
+    font-size: clamp(11px, 3.1vw, 14px);
+    height: 100%;
+  }
+  header .tools {
+    gap: 12px;
+  }
+  main {
+    padding-top: 18px;
+  }
+  h1 {
+    font-size: 22px;
+  }
+  h2 {
+    font-size: 16px;
+  }
+  #labViews {
+    width: 100%;
+    gap: 0;
+    justify-content: space-between;
+  }
+  #labViews button {
+    font-size: 13px;
+  }
+  .yearTop {
+    margin: 12px 0;
+    gap: 10px;
+  }
+  .yearTop .segments {
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .yearTop .segments button {
+    padding: 6px 0;
+  }
+  #yearDetail,
+  #yearChecks,
+  .overview .box {
+    padding-inline: 14px;
+  }
+  .yearFacts {
+    grid-template-columns: 1fr 1fr;
+    gap: 10px 0;
+    margin: 11px 0;
+  }
+  .yearFacts > div:nth-child(odd) {
+    border: 0;
+    padding-left: 0;
+  }
+  .yearFacts small {
+    font-size: 12px;
+  }
+  .yearKey {
+    font-size: 11px;
+  }
+  .yearKey button {
+    font-size: 11px;
+    padding: 3px 6px;
+  }
+  #annualPoint {
+    font-size: 11px;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .yearList th,
+  .yearList td,
+  .yearList td button {
+    font-size: clamp(11px, 3.15vw, 13px);
+    padding: 8px 3px;
+  }
+  .yearList td button {
+    padding: 0;
+    gap: 2px;
+  }
+  .yearList td:first-child,
+  .yearList th:first-child {
+    padding-left: 8px;
+  }
+  .yearList td:last-child,
+  .yearList th:last-child {
+    padding-right: 8px;
+  }
+  .yearList em {
+    font-size: 10px;
+    padding: 0 2px;
+  }
+  .yearFiles {
+    gap: 12px;
+  }
+  .yearFiles a,
+  .homePicks button,
+  .homePicks small {
+    font-size: 12px;
+  }
+  .homeResults button {
+    padding: 10px;
+  }
+  .homeResults span {
+    font-size: 12px;
+  }
+  .homeResults small {
+    font-size: 12px;
+  }
+  .homeButtons {
+    gap: 10px;
+  }
+  .homeButtons button + button {
+    padding-left: 9px;
+  }
+  .homePicks button {
+    gap: 4px;
+  }
+  .homeTargets strong {
+    font-size: 19px;
+  }
+  .homeTargets small {
+    font-size: 12px;
+  }
+  .strategySwitch {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .marketPrice strong {
+    font-size: 20px;
+  }
+  .pageHeading .date {
+    font-size: 11px;
+  }
+}
+.homeBudget {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 17px 0;
+  border-block: 1px solid var(--line);
+  margin-top: 18px;
+}
+.homeBudget button {
+  margin-left: auto;
+}
+.homeMarkets svg {
+  margin: 0 15px;
+}
+.homeMarkets button {
+  padding-block: 22px;
+}
+.yearSamples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1px 16px;
+}
+#annualPoint {
+  flex-wrap: wrap;
+}
+@media (max-width: 650px) {
+  .homeMarkets svg {
+    margin: 0 3px;
+    width: 56px;
+  }
+  .homeMarkets button {
+    font-size: 13px;
+    gap: 4px;
+  }
+  .homeMarkets small {
+    font-size: 11px;
+  }
+  .homeMarkets b {
+    min-width: 55px;
+  }
+  .homeBudget {
+    margin-top: 10px;
+    padding: 10px 0;
+  }
+  .yearSamples span {
+    width: calc(50% - 10px);
+  }
+}
+.homeBudget strong {
+  font-size: 19px;
+}
+.yearRight {
+  min-width: 0;
+}
+.riskBox {
+  padding: 18px 20px;
+  margin-top: 16px;
+}
+.riskBox h3 {
+  font-size: 16px;
+}
+.riskBox > div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin: 14px 0;
+}
+.riskBox strong {
+  display: block;
+  font-size: 17px;
+}
+.riskBox p {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+@media (max-width: 990px) {
+  #yearRisk {
+    display: none;
+  }
+}

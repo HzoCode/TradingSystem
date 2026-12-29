@@ -110,6 +110,7 @@ def review(path, result, sectors, bar):
             return list(bar.iter_unpack(z.read(files[name])[-6*bar.size:]))
 
         idx = recent('sh000300.day')
+        index_tail = [b[4]/100 for b in bar.iter_unpack(z.read(files['sh000300.day'])[-30*bar.size:])]
         dates = [b[0] for b in idx]
         if dates[-1] != date or idx[-1][4] != recent('sz399300.day')[-1][4]:
             raise ValueError('基准日期或收盘价不一致')
@@ -135,7 +136,7 @@ def review(path, result, sectors, bar):
     if count < 4000:
         raise ValueError('市场样本不足')
     breadth = sum(r[0] > 0 for r in returns.values()) / count
-    market = dict(b1=b1, b5=b5, count=count, breadth=breadth, returns=returns,
+    market = dict(b1=b1, b5=b5, indexTail=index_tail, count=count, breadth=breadth, returns=returns,
                   points=5*ramp(b1, -1, 1)+5*ramp(b5, -3, 3)+5*breadth)
     ratings = {}
     for row in result['rows']:

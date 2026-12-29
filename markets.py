@@ -33,7 +33,7 @@ def download(url):
     ]))
 
 
-def normalize(market, symbol, payload):
+def normalize(market, symbol, payload, limit=80):
     if market == "us":
         data = payload["chart"]["result"][0]
         if data["meta"]["symbol"] != symbol or data["meta"]["currency"] != "USD":
@@ -54,7 +54,7 @@ def normalize(market, symbol, payload):
         bars[day] = [day, o, h, l, c, v]
     if len(bars) < 80:
         raise ValueError("insufficient daily bars")
-    return [bars[d] for d in sorted(bars)[-80:]]
+    return [bars[d] for d in sorted(bars)[-limit if limit else 0:]]
 
 
 def fetch(market, symbol):

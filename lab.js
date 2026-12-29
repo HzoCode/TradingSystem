@@ -54,8 +54,45 @@ const Lab = (() => {
       memo: "取 MACD 多头与红砖共振。昨天和今天 MACD 柱均为正，今日 DIF 在零轴上，砖型由降转升且收盘不低于黄线。",
     },
   ].map((v) => ({ ...v, parent: "", engine: 1, time: "笔记实验" }));
+  // Research-only rules have stable IDs and never alter live ranking or archives.
+  const experiments = [
+    {
+      id: "calm",
+      name: "低波趋势防守",
+      memo: "沪深 300 在六十日均线上方。个股二十日均线高于六十日线，收盘位于二十日线至其上方 3%，近二十日平均振幅不超过 2.5%。",
+      formula:
+        "指数向好 AND 中均线 > 长均线 AND C >= 中均线 AND C <= 中均线 * 1.03 AND 平均振幅 <= 0.025",
+    },
+    {
+      id: "retest",
+      name: "顺势缩量企稳",
+      memo: "中期均线多头，五日回落至二十日线附近，站稳六十日线。缩量收阳，收盘位于日内区间上半部。",
+      formula:
+        "中均线 > 长均线 AND C > 长均线 AND 五日涨幅 < 0 AND C >= 中均线 * 0.98 AND C <= 中均线 * 1.02 AND 均量比 < 1 AND C > O AND 收盘位置 >= 0.5",
+    },
+    {
+      id: "washout",
+      name: "急跌缩量承接",
+      memo: "五日跌幅至少 5%，J 低于 20，成交量低于此前二十日均量且收盘回到日内区间上半部。",
+      formula:
+        "五日涨幅 <= -0.05 AND J < 20 AND 均量比 < 1 AND 收盘位置 >= 0.5",
+    },
+    {
+      id: "breakout",
+      name: "放量平台突破",
+      memo: "收盘突破此前二十日最高价，成交量至少为此前二十日均量的 1.5 倍，收盘位于当日区间上四分之一。",
+      formula: "C > 前期高点 AND 均量比 >= 1.5 AND 收盘位置 >= 0.75",
+    },
+    {
+      id: "guard",
+      name: "择时砖型反转",
+      parent: "V1",
+      memo: "在知行砖型反转上增加沪深 300 趋势过滤，并限制收盘价不超过黄线的 1.08 倍。",
+      formula: base + " AND 指数向好 AND C <= ZXDKX * 1.08",
+    },
+  ].map((v) => ({ parent: "", ...v, engine: 1, time: "年度候选" }));
   const fields =
-    "O H L C OPEN HIGH LOW CLOSE ZXDKX ZXDQ DIF 红柱高度 绿柱高度 今天红柱 昨天绿柱 强势短期 上影线比例 下影线比例 黄线达标 高度达标 多头 上影线 下影线 股票代码限制 沪市 深市 创业板 砖型图 DEA MACD J 量比 黄线向上 放量确认 昨日放量确认 小阳续涨 昨日红柱".split(
+    "O H L C OPEN HIGH LOW CLOSE ZXDKX ZXDQ DIF 红柱高度 绿柱高度 今天红柱 昨天绿柱 强势短期 上影线比例 下影线比例 黄线达标 高度达标 多头 上影线 下影线 股票代码限制 沪市 深市 创业板 砖型图 DEA MACD J 量比 黄线向上 放量确认 昨日放量确认 小阳续涨 昨日红柱 指数向好 中均线 长均线 五日涨幅 收盘位置 平均振幅 均量比 前期高点".split(
       " ",
     );
   const ops = {
@@ -117,7 +154,7 @@ const Lab = (() => {
         typeof v.name === "string" &&
         v.name.trim() &&
         typeof v.time === "string" &&
-        (notes.some((n) => n.id === v.parent) ||
+        ([...notes, ...experiments].some((n) => n.id === v.parent) ||
           (/^V[1-9]\d*$/.test(v.parent) &&
             Number(v.parent.slice(1)) < i + 3)) &&
         !!compile(v.formula)
@@ -154,12 +191,26 @@ const Lab = (() => {
       excess: n ? (s.total - s.bm) / n : null,
     };
   }
-  function run(market, versions, from, to, onHit) {
+  function run(market, versions, from, to, onHit, signalsOnly = false) {
     const { stocks, dates, hs300 } = market;
     if (!dates.includes(from) || !dates.includes(to) || from > to)
       throw Error("请选择有效的起止交易日");
     const tests = versions.map((v) => compile(v.formula)),
       stats = versions.map(() => periods.map(bucket));
+    const extra = versions.some((v) =>
+      /指数向好|中均线|长均线|五日涨幅|收盘位置|平均振幅|均量比|前期高点/.test(
+        v.formula,
+      ),
+    );
+    const prior = market.prior300 || [];
+    const index = [...prior, ...hs300];
+    const regime = hs300.map((v, i) => {
+      const end = prior.length + i + 1;
+      return (
+        end >= 60 &&
+        v * 60 > index.slice(end - 60, end).reduce((s, p) => s + p, 0)
+      );
+    });
     const px = new Float64Array(dates.length);
     for (const [code, a, volumes = []] of stocks) {
       let K = 50,
@@ -286,9 +337,34 @@ const Lab = (() => {
         x.多头 = x.DIF >= 0;
         x.黄线达标 = c >= yellow;
         x.高度达标 = x.红柱高度 >= (x.绿柱高度 * 2) / 3;
+        if (extra) {
+          x.指数向好 = regime[idx];
+          x.五日涨幅 = c / a[j - 21] - 1;
+          x.收盘位置 = (c - l) / (h - l);
+          let mid = 0,
+            long = 0,
+            vol = 0,
+            priorHigh = 0,
+            amplitude = 0;
+          for (let k = 0; k < 60; k++) {
+            const at = j - k * 5;
+            long += a[at + 4];
+            if (k >= 20) continue;
+            mid += a[at + 4];
+            priorHigh = Math.max(priorHigh, a[at - 3]);
+            amplitude += (a[at + 2] - a[at + 3]) / a[at - 1];
+            vol += volumes[vi - 1 - k];
+          }
+          x.中均线 = mid / 2000;
+          x.长均线 = long / 6000;
+          x.平均振幅 = amplitude / 20;
+          x.均量比 = vol > 0 ? (volumes[vi] * 20) / vol : NaN;
+          x.前期高点 = priorHigh / 100;
+        }
         for (let v = 0; v < tests.length; v++) {
           if (!tests[v](x)) continue;
           if (onHit) onHit(v, dates[idx], code, x);
+          if (signalsOnly) continue;
           let peak = c,
             dd = 0,
             gap = false,
@@ -329,6 +405,6 @@ const Lab = (() => {
     }
     return stats.map((group) => group.map(summarize));
   }
-  return { run, compile, valid, fields, seeds, notes, periods };
+  return { run, compile, valid, fields, seeds, notes, experiments, periods };
 })();
 if (typeof module !== "undefined") module.exports = Lab;

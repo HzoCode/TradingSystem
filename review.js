@@ -49,11 +49,11 @@ function reviewDetail(code) {
     return;
   }
   const excess = r.d5 - review.market.b5;
-  panel.innerHTML = `<div class="analysisBox"><div class="row"><b>第 ${r.rank} 名 · ${r.score.toFixed(1)} 分　${verdict(r)}</b><small>${esc(r.board)} · ${r.peers} 只同行</small></div>
+  panel.innerHTML = `<details class="detailFold"><summary>第 ${r.rank} 名 · ${r.score.toFixed(1)} 分　${verdict(r)} <small>评分理由与风险</small></summary><div class="analysisBox"><p>${esc(r.board)} · ${r.peers} 只同行</p>
  <div class="breakdown">${["市场", "行业", "相对强度", "量价", "风险控制"].map((k, i) => `<span>${k} <b>${r.parts[i].toFixed(1)}</b> / ${[15, 25, 20, 25, 15][i]}</span>`).join("")}</div>
  <p>个股今日 ${pctMove(r.d1)}，同行中位数 ${pctMove(r.med1)}，${(r.breadth * 100).toFixed(0)}% 的同行上涨。近五日个股 ${pctMove(r.d5)}，同行中位数 ${pctMove(r.med5)}，个股${excess >= 0 ? "跑赢" : "跑输"}沪深 300 ${Math.abs(excess).toFixed(2)} 个百分点。</p>
  <p>成交量是此前五日均量的 ${r.volume.toFixed(2)} 倍，收盘位于日内区间的 ${(100 * r.strength).toFixed(0)}% 处，${r.recovery == null ? "未形成绿转红，砖柱修复项为 0 分。" : "红柱为昨日绿柱的 " + r.recovery.toFixed(2) + " 倍。"}近 20 日最大回撤 ${r.dd.toFixed(2)}%，收盘相对黄线 ${pctMove(r.stretch)}。</p>
- <p style="color:#905522">关注风险 · ${r.risk}</p></div>`;
+ <p style="color:#905522">关注风险 · ${esc(r.risk)}</p></div></details>`;
 }
 function scoreCell(r) {
   return r

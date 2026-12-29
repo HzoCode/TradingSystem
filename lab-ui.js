@@ -1,4 +1,9 @@
-const allRules = () => [...Lab.seeds, ...Lab.notes, ...(state.versions || [])];
+const allRules = () => [
+  ...Lab.seeds,
+  ...Lab.notes,
+  ...Lab.experiments,
+  ...(state.versions || []),
+];
 let chosen = ["V1", "V2", ...Lab.notes.map((v) => v.id)],
   rangeStart,
   rangeEnd,
@@ -42,11 +47,31 @@ function forkRule(v) {
     "保存为新版本",
   );
 }
-function labPage() {
+let labView = "annual";
+function labViews() {
+  const views = {
+    annual: "近一年",
+    recent: "近期组合",
+    formulas: "公式与版本",
+    rank: "旧版排名",
+  };
   return (
-    topOnePanel() +
-    rollingPanel() +
-    `<section class="box panel" id="signalLab">
+    '<div id="labViews">' +
+    Object.entries(views)
+      .map(
+        ([k, t]) =>
+          `<button data-mode="${k}" aria-pressed="${labView === k}">${t}</button>`,
+      )
+      .join("") +
+    "</div>"
+  );
+}
+function labPage() {
+  if (labView === "annual") return Annual.page();
+  if (labView === "recent") return rollingPanel();
+  if (labView === "rank")
+    return topOnePanel() || '<p class="box panel">尚未生成旧版排名报告。</p>';
+  return `<section class="box panel" id="signalLab">
  <div class="row"><h2>同区间 · 单条信号回测</h2><button class="btn" id="fork">＋ 新建版本</button></div>
  <div class="options">${allRules()
    .map(
@@ -59,15 +84,14 @@ function labPage() {
  <details><summary>指标定义与数据检查</summary><p id="coverage"></p>
  <p>每天按信号日收盘价入选，按沪深交易日历观察。同一股票不同日分别计数。周期未满或路径缺少成交记录时剔除，列中分别显示未到期和缺口数。\n收益为每条信号等权平均，胜率按正收益计算。盈亏比为平均盈利除以平均亏损绝对值，任一组为空时显示 —。最大回撤是样本中最深的收盘峰谷回撤。\n每条信号对应同一入选日和退出日的沪深 300 收益。超额为两者收益率之差的均值，以百分点计。不同版本信号分布不同，基准均值也会变化。\n不复权，不含费用、滑点和分红，未模拟次日实际成交。默认留足 30 个交易日，可自行调整入选区间。</p></details>
  </section>
- <section class="box panel"><h2>公式版本库</h2><p>六种内置策略每日独立选股。自建版本仅用于回测。</p>
+ <section class="box panel"><h2>公式版本库</h2><p>六套原策略每日独立选股。年度候选与自建版本仅用于回测。中均线和长均线分别为 20、60 日均线。指数向好指沪深 300 高于自身 60 日均线。</p>
  ${allRules()
    .map(
      (v) =>
        `<details><summary>${esc(v.name)}　<small>${v.parent ? "基于 " + esc(allRules().find((r) => r.id === v.parent)?.name || v.parent) + " · " : ""}${esc(v.time)}</small></summary><p>${esc(v.memo || "")}</p><p class="formula">${esc(v.formula)}</p><button class="btn" data-fork="${v.id}">基于 ${esc(v.name)} 修改</button></details>`,
    )
    .join("")}
- </section>`
-  );
+ </section>`;
 }
 function loadMarket() {
   if (!marketLoad)
@@ -82,7 +106,32 @@ function loadMarket() {
   return marketLoad;
 }
 async function setupLab() {
-  setupTopOne();
+  $("#labViews").onclick = (e) => {
+    if (e.target.dataset.mode) {
+      labView = e.target.dataset.mode;
+      history.replaceState(
+        null,
+        "",
+        labView === "annual" ? "#lab" : "#lab/" + labView,
+      );
+      render();
+    }
+  };
+  if (labView === "annual") return Annual.setup();
+  if (labView === "rank") return setupTopOne();
+  if (labView === "recent") {
+    const box = $("#recent");
+    try {
+      const market = await loadMarket();
+      if (!box.isConnected) return;
+      if (String(market.dates.at(-1)) !== window.dailyScan?.date)
+        throw Error("行情与盘后日期不一致，请先更新。");
+      paintRolling(market);
+    } catch (e) {
+      if (box.isConnected) $("#recentRange").textContent = e.message;
+    }
+    return;
+  }
   const root = $("#signalLab"),
     status = $("#status"),
     button = $("#compare"),
@@ -103,15 +152,16 @@ async function setupLab() {
       throw Error("行情快照与盘后日期不一致，请重新生成。");
     $("#coverage").textContent =
       `已核对 ${dates.length} 个交易日的上证指数、深证成指日历及沪深 300 双代码收盘价。每日有成交 ${Math.min(...counts)}–${Math.max(...counts)} 只。`;
-    paintRolling(market);
     const opts = dates
       .map((d) => `<option value="${d}">${dayLabel(String(d))}</option>`)
       .join("");
     const start = $("#fromDay"),
       end = $("#toDay");
     start.innerHTML = end.innerHTML = opts;
-    start.value = rangeStart ?? dates[0];
-    end.value = rangeEnd ?? dates.at(-31);
+    start.value = dates.includes(rangeStart)
+      ? rangeStart
+      : dates[market.prior300 ? 1 : 0];
+    end.value = dates.includes(rangeEnd) ? rangeEnd : dates.at(-31);
     function inputs() {
       chosen = Array.from(
         root.querySelectorAll("input:checked"),
@@ -205,8 +255,8 @@ async function setupLab() {
     button.onclick = compare;
     compare();
   } catch (e) {
+    if (!root.isConnected) return;
     status.textContent = e.message;
-    if ($("#recentRange")) $("#recentRange").textContent = e.message;
   }
 }
 function labReport(versions, result) {

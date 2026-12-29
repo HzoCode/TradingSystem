@@ -159,77 +159,9 @@
       color: white;
       border-color: transparent;
     }
-    .chart {
-      display: grid;
-      grid-template-columns: 40% 60%;
-      align-items: center;
-      margin: 12px 0 6px;
-    }
-    .ring {
-      position: relative;
-      width: 244px;
-      margin: auto;
-    }
-    .ring svg {
-      display: block;
-      width: 100%;
-    }
-    .center {
-      position: absolute;
-      inset: 0;
-      display: grid;
-      align-content: center;
-      text-align: center;
-    }
     strong {
-      font:
-        600 44px/1.25 -apple-system,
-        sans-serif;
-      letter-spacing: -1.6px;
-    }
-    .center small {
-      font-size: 14px;
-    }
-    .weights {
-      border-left: 1px solid var(--line);
-      padding: 0 5% 0 10%;
-      display: grid;
-      gap: 27px;
-    }
-    .asset {
-      display: flex;
-      align-items: center;
-      gap: 16px;
-    }
-    .icon {
-      display: grid;
-      place-items: center;
-      width: 44px;
-      height: 44px;
-      border-radius: 13px;
-      background: var(--bg);
-      color: var(--color);
-    }
-    .grow {
-      flex: 1;
-      font-weight: 550;
-      font-size: 15px;
-    }
-    .value {
-      font:
-        600 21px -apple-system,
-        sans-serif;
-    }
-    .track {
-      height: 7px;
-      background: #eef2f1;
-      border-radius: 8px;
-      margin-top: 10px;
-    }
-    .track div {
-      background: var(--color);
-      height: 100%;
-      border-radius: inherit;
+      font-weight: 630;
+      letter-spacing: -0.3px;
     }
     .section {
       margin: 30px 0 16px;
@@ -373,27 +305,15 @@
       .card {
         padding: 18px;
       }
-      .chart,
       .cards {
         grid-template-columns: 100%;
         gap: 16px;
-      }
-      .weights {
-        border: 0;
-        padding: 0;
-        gap: 18px;
-      }
-      .ring {
-        width: 190px;
       }
       .date {
         font-size: 12px;
       }
       .btn {
         padding: 7px 10px;
-      }
-      strong {
-        font-size: 36px;
       }
     }
 
@@ -818,6 +738,7 @@
     }
   </style>
   <link rel="stylesheet" href="markets.css" />
+  <link rel="stylesheet" href="dashboard.css" />
   <header>
     <div>
       <div class="brand">
@@ -845,6 +766,7 @@
       <div class="actions"></div>
     </form>
   </dialog>
+  <script src="format.js"></script>
   <script src="results/us.js"></script>
   <script src="results/crypto.js"></script>
   <script src="markets.js"></script>
@@ -857,10 +779,12 @@
   <script src="rolling-ui.js"></script>
   <script src="results/top1.js"></script>
   <script src="top1-ui.js"></script>
+  <script src="results/annual.js"></script>
+  <script src="annual-ui.js"></script>
+  <script src="overview.js"></script>
   <script src="lab-ui.js"></script>
   <script src="results/latest.js"></script>
   <script>
-    const $ = (s) => document.querySelector(s);
     const paths = {
       db: "M3 5a9 3.5 0 1 0 18 0 9 3.5 0 1 0-18 0M3 5v14a9 3.5 0 0 0 18 0V5M3 12a9 3.5 0 0 0 18 0",
       calendar: "M4 5h16v16H4zM4 10h16M8 3v4m8-4v4",
@@ -883,11 +807,20 @@
       "变更记录",
       "盘后选股",
       "信号跟踪",
-      "版本回测",
+      "策略回测",
       "美股",
       "加密市场",
     ];
-    const routes = ["#home", "#strategies", "#history", "#scan", "#tracking", "#lab", "#us", "#crypto"];
+    const routes = [
+      "#home",
+      "#strategies",
+      "#history",
+      "#scan",
+      "#tracking",
+      "#lab",
+      "#us",
+      "#crypto",
+    ];
     const key = "hzo.portfolio.v1";
     const initial = {
       version: 1,
@@ -925,8 +858,18 @@
       d.history.every((h) =>
         ["time", "title", "body"].every((k) => typeof h[k] === "string"),
       );
+    function routePage() {
+      const [root, section, rule] = location.hash.split("/");
+      if (root === "#lab") {
+        labView = ["recent", "formulas", "rank"].includes(section)
+          ? section
+          : "annual";
+        if (labView === "annual") Annual.choose(section, rule);
+      }
+      return Math.max(0, routes.indexOf(root));
+    }
     let state = initial,
-      page = Math.max(0, routes.indexOf(location.hash)),
+      page = routePage(),
       warning = "";
     try {
       const raw = localStorage.getItem(key);
@@ -938,29 +881,8 @@
     } catch {
       warning = "本地数据读取失败，请先检查浏览器存储。";
     }
-    const esc = (s) =>
-      String(s)
-        .replaceAll("&", "&amp;")
-        .replaceAll("<", "&lt;")
-        .replaceAll(">", "&gt;")
-        .replaceAll('"', "&quot;");
     const weights = ([a, b]) => [a, b, (1000 - a * 10 - b * 10) / 10];
     const theme = (i) => `--color:${inks[i]};--bg:${bgs[i]}`;
-    function allocation() {
-      let offset = 0;
-      const values = weights(state.weights);
-      const arcs = values
-        .map((n, i) => {
-          const start = offset;
-          offset += n;
-          const gap = n === 100 ? 0 : Math.min(0.55, n / 3);
-          return `<circle cx="120" cy="120" r="99" fill="none" stroke="${colors[i]}" stroke-width="29" pathLength="100" stroke-dasharray="${n - gap} 100" stroke-dashoffset="-${start + gap / 2}" transform="rotate(-90 120 120)"><title>${names[i]} ${n}%</title></circle>`;
-        })
-        .join("");
-      return `<section class="box panel"><div class="row"><h2>目标资产配置</h2><button class="btn" data-do="weights">${icon("edit", 15)}调整配置</button></div>
-<div class="chart"><div class="ring"><svg viewBox="0 0 240 240">${arcs}</svg><div class="center"><strong>${(1000 - values[2] * 10) / 10}%</strong><small>已规划比例</small></div></div>
-<div class="weights">${values.map((n, i) => `<div class="asset" style="${theme(i)}"><span class="icon">${icon(["up", "bank", "pie"][i], 23)}</span><div class="grow"><div class="row">${names[i]}<span class="value">${n}%</span></div><div class="track"><div style="width:${n}%;background:${colors[i]}"></div></div></div></div>`).join("")}</div></div></section>`;
-    }
     function landscape(type, id) {
       const color = type ? "#d39840" : "#168779";
       return `<svg class="art" aria-hidden="true" viewBox="0 0 300 154"><defs><linearGradient id="fade${id}"><stop stop-color="white"/><stop offset="1" stop-color="white" stop-opacity="0"/></linearGradient></defs>
@@ -978,7 +900,6 @@
       return (
         '<div class="cards">' +
         state.strategies
-          .slice(0, page ? undefined : 2)
           .map(
             (
               s,
@@ -1021,14 +942,7 @@
       const total = Object.values(counts).reduce((a, b) => a + b, 0);
       return `<section class="box panel">
 <div class="row"><h2>${esc(strategyName())}</h2><a class="link" href="${dataPath()}${date}.csv" download>下载 CSV</a></div>
-<p>日线日期 ${date.slice(0, 4)}-${date.slice(4, 6)}-${date.slice(6)} · 通达信 · 不复权</p>
-<div class="metrics">${[
-        ["当日有成交", total],
-        ["满足历史长度", eligible],
-        ["命中股票", rows.length],
-      ]
-        .map(([k, v]) => `<div><small>${k}</small><h2>${v}</h2></div>`)
-        .join("")}</div>
+<p class="scanLine">${dayLabel(date)} · 入选 ${rows.length} 只 · 有效股票 ${eligible} / ${total} · 通达信不复权日线</p>
 <details><summary>查看筛选条件和数据口径</summary><p>60、00、30 开头，当天成交量大于零，至少 114 根有效日线。保留 ST 股票。\n${esc([...Lab.seeds, ...Lab.notes].find((v) => v.id === strategyKey)?.memo || "昨日绿柱、今日红柱，红柱高度至少为绿柱的 2/3。收盘价不低于黄线，双重 EMA10 高于黄线，DIF ≥ 0，上下影线分别不超过振幅的一半。未启用连续 4 天强势条件。")}\n已评分的股票按分数降序排列，同分按代码排列，价格单位为元。更新后刷新页面查看。</p></details>
 ${reviewPanel(data)}<input type="search" id="filter" placeholder="搜索股票代码或简称" aria-label="筛选股票">
 <div id="tickerTools"><div class="stockNav"><button id="prevStock" class="btn" aria-label="上一只">‹</button><select id="ticker" aria-label="切换股票"></select><button id="nextStock" class="btn" aria-label="下一只">›</button></div><small>近 30 个交易日 · 日 K 线 · 不复权</small></div>
@@ -1042,13 +956,6 @@ ${rankedRows(data)
   .join("")}
 </tbody></table></div><p id="empty" ${rows.length ? "hidden" : ""}>没有匹配的股票</p></section>`;
     }
-    const dayLabel = (d) =>
-      d.slice(0, 4) + "-" + d.slice(4, 6) + "-" + d.slice(6);
-    const percent = (v) => (v == null ? "—" : (100 * v).toFixed(2) + "%");
-    const signed = (v) =>
-      v == null
-        ? "—"
-        : `<b style="color:${v > 0 ? "#b44937" : v < 0 ? "#087968" : "inherit"}">${v > 0 ? "+" : ""}${percent(v)}</b>`;
     function trackingPage() {
       const report = selection().report;
       if (!report)
@@ -1056,7 +963,8 @@ ${rankedRows(data)
       return (
         leaderSection() +
         topSection(report) +
-        `<section class="box panel">
+        `<details class="trackGroup box" ${report.top5?.length ? "" : "open"}><summary>逐笔信号与周期胜率 · ${esc(strategyName())}</summary>
+<section class="box panel">
 <div class="row"><h2>${esc(strategyName())}</h2><a class="link" href="${dataPath()}tracking.csv" download>导出全部 CSV</a></div>
 <p>统计至 ${dayLabel(report.date)} · 通达信不复权收盘价</p>
 <div class="controls">
@@ -1176,16 +1084,15 @@ ${rankedRows(data)
     }
 
     function render() {
-      $("nav").innerHTML = tabs
+      $("nav").innerHTML = [0, 3, 4, 5, 6, 7]
         .map(
-          (t, i) =>
-            `<button data-do="tab" data-id="${i}" class="${page === i ? "active" : ""}">${t}</button>`,
+          (i) =>
+            `<button data-do="tab" data-id="${i}" class="${page === i || (!i && page < 3) ? "active" : ""}">${tabs[i]}</button>`,
         )
         .join("");
       $("main").innerHTML =
-        `<div class="row"><h1>${tabs[page]}</h1>${page === 1 ? `<button class="btn primary" data-do="new">${icon("plus")}新建策略</button>` : `<span class="date">${icon("calendar")}${new Date().toLocaleDateString("zh-CN", { year: "numeric", month: "long", day: "numeric", weekday: "short" })}</span>`}</div>
-${[3, 4].includes(page) ? strategySwitch() : ""}${page >= 6 ? marketPage(page) : page === 5 ? labPage() : page === 4 ? trackingPage() : page === 3 ? daily() : page === 0 ? allocation() + `<div class="row section"><h2>投资策略</h2><button class="link" data-do="tab" data-id="1">管理策略 ${icon("arrow")}</button></div>` + cards() : page === 1 ? '<div class="section">' + cards() + "</div>" : '<section class="box panel">' + (state.history.map((h) => `<details><summary>${esc(h.title)}　<small>${esc(h.time)}</small></summary><p>${esc(h.body)}</p></details>`).join("") || "<p>暂无变更。保存配置或策略后，可在这里回顾调整前后的内容。</p>") + "</section>"}
-<footer>${page >= 6 ? "行情快照仅供观察 · 双击项目中的「更新市场行情.command」后刷新页面，或运行 python3 markets.py" : page === 5 ? "自建公式随浏览器 JSON 备份保存，行情快照在本机 results 目录。" : page >= 3 ? "盘后数据保存在本机 results 目录，更新后请刷新页面。" : warning || "数据仅保存在当前浏览器 · 可通过「数据管理」导出备份"}</footer>`;
+        `<div class="row pageHeading"><h1>${tabs[page]}</h1>${headerAction()}</div>
+        ${renderPage()}<footer>${esc(pageHelp())}</footer>`;
       if (page === 3) setupCandles();
       if (page === 4) setupTracking();
       if (page === 5) setupLab();
@@ -1370,7 +1277,24 @@ ${[3, 4].includes(page) ? strategySwitch() : ""}${page >= 6 ? marketPage(page) :
           strategyKey = b.dataset.key;
           render();
           break;
+        case "annual":
+          labView = "annual";
+          Annual.choose(b.dataset.market);
+          page = 5;
+          history.replaceState(null, "", routes[page]);
+          render();
+          break;
+        case "pickGroup":
+          strategyKey = b.dataset.key;
+          page = 3;
+          history.replaceState(null, "", routes[page]);
+          render();
+          break;
         case "tab":
+          if (i === 5) {
+            labView = "annual";
+            Annual.choose("cn");
+          }
           page = i;
           history.replaceState(null, "", routes[i]);
           render();
@@ -1387,7 +1311,7 @@ ${[3, 4].includes(page) ? strategySwitch() : ""}${page >= 6 ? marketPage(page) :
       }
     });
     window.addEventListener("hashchange", () => {
-      page = Math.max(0, routes.indexOf(location.hash));
+      page = routePage();
       render();
     });
     render();
