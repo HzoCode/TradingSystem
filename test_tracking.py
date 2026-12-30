@@ -8,6 +8,13 @@ from tracking import measure, summarize, build, entry_path
 
 
 class TrackingTests(unittest.TestCase):
+    def test_mean_is_stable_when_returns_offset_each_other(self):
+        small = 2.0 ** -60
+        returns = [0.25, small, -0.25]
+        rows = [[None, None, None, None, [[x, 0]] * 5] for x in returns]
+        for order in (rows, rows[::-1], sorted(rows, key=lambda r: r[-1][0][0])):
+            self.assertEqual(summarize(order)[0]['mean'], small / 3)
+
     def test_next_entry_marks_and_costs(self):
         price, morning = entry_path('open', 1100, [1000, 1200, 950])
         self.assertEqual(price, 11)

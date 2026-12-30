@@ -19,7 +19,7 @@ python3 -B cloud_run.py today --history .cloud-private/history --out .cloud-priv
 ```
 
 - `seed` 核对六策略的日期、股票池、排名、冻结名单与择时记录。只复制白名单文件，并生成带 SHA-256 的清单。不要把整个 `results/` 上传。
-- `verify` 重算最近一个已归档的交易日，核对名单后生成报告，不会写回档案。默认要求最新行情日期与该批一致。行情已推进时，可加 `--zip /path/to/hsjday.zip` 指定当期日线。
+- `verify` 重算最近一个已归档的交易日，核对名单后生成报告，不会写回档案。若行情已推进，先在临时目录剔除归档日以后的日线，再使用当时的行业与股票简称快照。也可加 `--zip /path/to/hsjday.zip` 使用已有日线包。遇到历史价格修订造成的差异会拒绝发布。
 - `today` 依据北京时间检查交易日和 17:30 时间门槛。未到时间、休市或已有归档时跳过。通达信日期、指数、行情覆盖或历史校验失败时不发布。第一次失败后等 10 分钟重试一次。缺少的历史交易日会列在报告里，禁止事后伪造正式批次。
 
 交易日历参考上交所 [2026 年休市安排](https://www.sse.com.cn/disclosure/announcement/general/c/c_20251222_10802507.shtml) 和 [2027 年休市安排](https://www.sse.com.cn/disclosure/announcement/general/c/c_20261223_10841920.shtml)。每年以新公告更新 `cloud_run.py`。交易时点检查本身不会唤醒程序。

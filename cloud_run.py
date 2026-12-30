@@ -75,6 +75,33 @@ def exchange_dates(path, target):
     return days
 
 
+def verification_zip(path, target, temp):
+    """For a past close, remove all later bars before the scanner sees the feed."""
+    stop = int(target)
+    index = 'sh000300.day'
+    with zipfile.ZipFile(path) as src:
+        entries = {n.replace(chr(92), '/').split('/')[-1]: n for n in src.namelist()}
+        dates = [b[0] for b in screen.BAR.iter_unpack(src.read(entries[index])) if b[6]]
+        if stop not in dates or dates != sorted(set(dates)):
+            raise ValueError('行情包中找不到连续可核对的目标交易日')
+        if dates[-1] == stop:
+            return path
+        dest = temp / 'as-of.zip'
+        with zipfile.ZipFile(dest, 'x') as out:
+            for name, entry in entries.items():
+                if not re.fullmatch(r'(?:sh|sz)\d{6}\.day', name):
+                    continue
+                raw = src.read(entry)
+                if len(raw) % screen.BAR.size:
+                    raise ValueError('日线文件长度异常')
+                end = len(raw)
+                while end and screen.BAR.unpack_from(raw, end - screen.BAR.size)[0] > stop:
+                    end -= screen.BAR.size
+                if end:
+                    out.writestr(name, raw[:end])
+        return dest
+
+
 def stage_run(history, old, job, path, date, verify_only):
     results = job / 'results'
     dates = exchange_dates(path, date)
@@ -144,10 +171,13 @@ def run(history, out, verify_only, local_zip=None, wait=600, clock=None):
                 if local_zip:
                     path = local_zip
                 else:
-                    if source_day() != target:
+                    published = source_day()
+                    if published < target or (published != target and not verify_only):
                         raise ValueError('通达信未发布目标日期的完整日线，拒绝沿用旧数据')
                     path = job/'day.zip'
                     screen.fetch(screen.BASE+'hsjday.zip', path)
+                if verify_only:
+                    path = verification_zip(path, target, job)
                 publish, result = stage_run(history, old, job, path, target, verify_only)
                 if archive.verify(history) != old:
                     raise ValueError('输入归档在计算期间发生变化')

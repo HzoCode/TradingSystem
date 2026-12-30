@@ -168,6 +168,24 @@ class CloudTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             job.exchange_dates(path,'20261229')
 
+    def test_verify_excludes_future_bars_and_later_listings(self):
+        path = self.work/'newer.zip'
+        before = BAR.pack(int(DAY),1,1,1,1,1,1,0)
+        after = BAR.pack(20261229,9,9,9,9,9,10,0)
+        with ZipFile(path, 'w') as z:
+            z.writestr('sh/lday/sh000300.day', before + after)
+            z.writestr('sz/lday/sz000001.day', before + after)
+            z.writestr('sh/lday/sh600000.day', after)
+        self.assertEqual(job.verification_zip(path,'20261229',self.work), path)
+        with self.assertRaises(ValueError):
+            job.verification_zip(path,'20261230',self.work)
+        trimmed = job.verification_zip(path,DAY,self.work)
+        with ZipFile(trimmed) as z:
+            self.assertEqual(set(z.namelist()), {'sh000300.day','sz000001.day'})
+            self.assertEqual(z.read('sz000001.day'),before)
+        self.assertEqual(job.exchange_dates(trimmed,DAY), [DAY])
+        self.assertEqual(job.exchange_dates(path,'20261229'), [DAY,'20261229'])
+
     def test_report_never_executes_bad_js(self):
         (self.src/'latest.js').write_text('alert("garbage");')
         with self.assertRaises(ValueError):

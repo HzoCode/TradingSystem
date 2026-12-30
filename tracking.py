@@ -1,6 +1,7 @@
 """Measure each signal against exchange sessions, keeping replays separate."""
 import csv
 import json
+import math
 import zipfile
 from bisect import bisect_right
 from collections import defaultdict
@@ -65,8 +66,9 @@ def summarize(rows):
         values = [r[4][j] for r in rows]
         valid = [v for v in values if isinstance(v, list)]
         n = len(valid)
+        # Keep the same accumulation precision on local and hosted Python versions.
         stats.append(dict(n=n, pending=values.count(None), gaps=values.count('gap'),
-                          mean=sum(x for x, _ in valid) / n if n else None,
+                          mean=math.fsum(x for x, _ in valid) / n if n else None,
                           win=sum(x > 0 for x, _ in valid) / n if n else None,
                           worst=min((d for _, d in valid), default=None)))
     return stats
