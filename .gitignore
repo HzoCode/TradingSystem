@@ -2,4 +2,5 @@ hzo-*.json
 .DS_Store
 
 /results
+/.cloud-private/
 __pycache__/
