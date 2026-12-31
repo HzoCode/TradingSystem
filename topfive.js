@@ -23,7 +23,7 @@ function setupTop(report) {
     const mean = b.mean[k],
       first = b.picks[0].returns[k];
     $("#topStats").innerHTML = `
- <p>${gateNote(b)} · ${entryLabel()} · ${basisNote(k)} · ${started ? "观察至 " + dayLabel(b.dates[k]) + " · T+" + (k + 1) + " · 全部入选有效 " + b.poolN[k] + "/" + b.poolSize : "入选当日建档，下一交易日收盘后更新首笔收益。"}</p>
+ <p>${gateNote(b)} · ${entryLabel()} · ${basisNote(k)} · ${started ? "观察至 " + dayLabel(b.dates[k]) + " · T+" + (k + 1) + " · 全部入选有效 " + b.poolN[k] + "/" + b.poolSize : "尚未到 T+1，下一交易日收盘后更新首笔收益。"}</p>
  <div class="metrics">${[
    ["TOP 1 · " + esc(b.picks[0].name), first],
    ["TOP 5 等权", mean],

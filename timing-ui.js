@@ -180,7 +180,7 @@ const Timing = (() => {
     return `<aside class="timingNow ${status}" aria-label="择时操作建议">
       <div class="actionMain">
         <div class="actionTitle"><span class="actionBadge">${!fraction ? "Ⅱ" : "↗"}</span>
-        <div><small>${fmt(s.date)} 收盘 · ${dated ? "报告末日模拟信号" : "下一交易日操作建议"}</small>
+        <div><small>${fmt(s.date)} 收盘 · ${dated ? "报告末日模拟信号" : !report && typeof activeRecovery !== "undefined" && activeRecovery ? "补算择时 · 仅供复盘" : "下一交易日操作建议"}</small>
           <strong>${title}</strong></div></div>
         <div class="actionWhy"><b>${reason}</b>
         <span>${fraction ? "主方案按次日开盘价模拟，整手取整，不递补。" : "保留观察名单，已有持仓按原计划退出。"}</span></div>
@@ -194,13 +194,13 @@ const Timing = (() => {
     </aside>`;
   }
   function home() {
-    const s = window.dailyScan?.timing;
-    if (!s || s.date !== +window.dailyScan.date) return "";
+    const s = (typeof strategies === "undefined" ? window.dailyScan : strategies.base.scan)?.timing;
+    if (!s || s.date !== +(typeof strategies === "undefined" ? window.dailyScan : strategies.base.scan).date) return "";
     const active = Object.values(s.plans || {}).some((p) => p.shortlist.length);
     return today(
       s,
       s.policy,
-      '<a class="link" href="#scan">盘后选股 →</a>',
+      `<a class="link" href="${typeof ledgerHash === "function" ? ledgerHash("#scan") : "#scan"}">盘后选股 →</a>`,
       active || !s.plans ? null : { shortlist: [] },
     );
   }
@@ -215,7 +215,7 @@ const Timing = (() => {
     );
   }
   function scan(data, id) {
-    const s = window.dailyScan?.timing;
+    const s = (typeof strategies === "undefined" ? window.dailyScan : strategies.base.scan)?.timing;
     if (!s || +data.date !== s.date) return "";
     const rule = id === "base" ? "V1" : id;
     const plan = s.plans?.[rule];

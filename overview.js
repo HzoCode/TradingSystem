@@ -4,7 +4,7 @@ function overview() {
     Math.round((100 - state.weights[0] - state.weights[1]) * 10) / 10,
   ];
   const panels = window.annualReport?.panels;
-  const daily = window.dailyScan;
+  const daily = strategies.base.scan;
   const picks = Object.entries(strategies).filter(([, g]) => g.scan);
   const menu = (id, t) =>
     `<button data-do="tab" class="link" data-id="${id}">${t} ${icon("arrow", 14)}</button>`;
@@ -50,7 +50,7 @@ function overview() {
       bars.slice(-30).map((r) => r[4]),
     ]);
   }
-  return `${Timing.home()}<div class="overview">
+  return `${ledgerBar()}${Timing.home()}<div class="overview">
     <section class="box">
       <div class="row"><h2>目标资产配置</h2><button class="link" data-do="weights">${icon("edit", 15)}调整配置</button></div>
       <div class="homeBar">${weights.map((v, i) => `<span style="width:${v}%;background:${colors[i]}"></span>`).join("")}</div>

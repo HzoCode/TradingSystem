@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parent
 PERIODS = (1, 3, 5, 10, 20, 30)
 
 
-def parse_snapshot(root, date):
+def read_snapshot(root):
     # Read JSON, never execute the generated JS in the job that publishes results.
     raw = (root / 'latest.js').read_text(encoding='utf-8')
     values = {}
@@ -27,14 +27,20 @@ def parse_snapshot(root, date):
               **values['noteScans']}
     if raw or set(groups) != set(RULES):
         raise ValueError('未生成完整的六策略快照')
+    return groups
+
+
+def parse_snapshot(root, date, scan_date=None):
+    groups = read_snapshot(root)
+    scan_date = scan_date or date
     for key, group in groups.items():
         scan, report = group['scan'], group['report']
-        if scan['id'] != key or scan['date'] != date or report['date'] != date:
+        if scan['id'] != key or scan['date'] != scan_date or report['date'] != date:
             raise ValueError('日线、选股、跟踪日期不一致')
         if 'review' not in scan or report['groups']['replay']:
             raise ValueError('缺少正式评分或混入了历史重建')
         base = folder(root, key)
-        if len(scan['rows']) != len(csv_rows(base / (date+'.csv'))):
+        if len(scan['rows']) != len(csv_rows(base / (scan_date+'.csv'))):
             raise ValueError('信号数量与归档不符')
         observed = sorted(x['date'] for x in report['top5'])
         if observed != sorted(p.stem[5:] for p in base.glob('top5-????????.json')):
@@ -65,10 +71,12 @@ def gap(x, y):
     return '—' if x is None or y is None else f'{(x-y)*100:+.2f}'
 
 
-def summary(groups, verify_only):
+def summary(groups, verify_only, recovered=False):
     s = groups['base']['scan']
     market, t = s['review']['market'], s['timing']
-    status = '仅核验，不写入正式归档' if verify_only else '盘后正式观察'
+    status = '补算观察 · 与正式收益分开' if recovered else '盘后正式观察'
+    if verify_only:
+        status += ' · 只读核验'
     action = '允许按比例开仓' if t['gate'] else '暂停新开仓'
     lines = [f"# {s['date']} · A 股六策略 · {status}", '',
              f"**{action} · 新开仓占轮换批次现金 {t['weight']:.2%}**", '',
@@ -113,18 +121,43 @@ def summary(groups, verify_only):
     return '\n'.join(lines)+'\n'
 
 
-def export_dashboard(root, dest, groups, verify_only):
+def export_dashboard(root, dest, groups, verify_only, extra=None):
     dest.mkdir(parents=True, exist_ok=True)
     date = groups['base']['scan']['date']
-    (dest / 'report.md').write_text(summary(groups, verify_only), encoding='utf-8')
+    current = groups['base']['report']['date']
+    recovered = current != date
+    if recovered:
+        # Display the reconstructed screen and the already frozen cohorts' returns.
+        headline = {k:dict(scan=g['scan'],report=groups[k]['report']) for k,g in extra.items()}
+        content = summary(headline, verify_only, True)
+        content = content.replace('评分榜独立跟踪，','本页当日排名为补算。收益表只统计此前正式入选的批次，补算收益请在界面单独查看。')
+    else:
+        content = summary(groups, verify_only)
+    if extra:
+        content += f"\n\n补算批次独立跟踪，最新补算日 {extra['base']['scan']['date']}。数据截至 {current}。\n"
+    (dest / 'report.md').write_text(content, encoding='utf-8')
     page = (ROOT/'index.html').read_text(encoding='utf-8')
     # Package daily data only. The full local research history is outside this export.
-    page = re.sub(r'  <script src="results/(?!latest\.js)[\w-]+\.js"></script>\n','',page)
+    page = re.sub(r'  <script src="results/(?!(?:latest|recovered)\.js)[\w-]+\.js"></script>\n','',page)
     page = page.replace('<main></main>', '<main></main>\n  <script>if(!location.hash) location.hash="scan";</script>')
     (dest/'index.html').write_text(page,encoding='utf-8')
     for name in re.findall(r'(?:src|href)="([\w.-]+\.(?:css|js))"',page):
         shutil.copyfile(ROOT/name, dest/name)
     out = dest/'results'
+    export_tables(root,out,date)
+    if (root/'recovered.js').exists():
+        shutil.copyfile(root/'recovered.js',out/'recovered.js')
+    else:
+        (out/'recovered.js').write_text('window.recovered=null;')
+    if extra:
+        export_tables(root/'recovered',out/'recovered',extra['base']['scan']['date'])
+        for k in RULES:
+            for file in folder(root/'recovered',k).glob('????????.csv'):
+                if file.stem.isdecimal():
+                    shutil.copyfile(file,folder(out/'recovered',k)/file.name)
+
+
+def export_tables(root,out,date):
     out.mkdir()
     for name in ('latest.js','top1-live.csv','top1-entry.csv'):
         shutil.copyfile(root/name,out/name)

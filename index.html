@@ -784,7 +784,9 @@
   <script src="annual-ui.js"></script>
   <script src="overview.js"></script>
   <script src="lab-ui.js"></script>
+  <script src="ledger.js"></script>
   <script src="results/latest.js"></script>
+  <script src="results/recovered.js"></script>
   <script>
     const paths = {
       db: "M3 5a9 3.5 0 1 0 18 0 9 3.5 0 1 0-18 0M3 5v14a9 3.5 0 0 0 18 0V5M3 12a9 3.5 0 0 0 18 0",
@@ -914,18 +916,19 @@
         (state.strategies.length ? "" : "<p>暂无策略，可在策略管理中新建。</p>")
       );
     }
-    const strategies = {
+    const formalStrategies = {
       base: { scan: window.dailyScan, report: window.tracking },
       ...window.noteScans,
     };
-    let strategyKey = "base";
+    let strategies, strategyKey = "base";
+    selectLedger(...location.hash.split("/").slice(1));
     const selection = () => strategies[strategyKey];
     const dataPath = () =>
-      strategyKey === "base" ? "results/" : "results/" + strategyKey + "/";
+      ledgerRoot() + (strategyKey === "base" ? "" : strategyKey + "/");
     const strategyName = () => selection().scan?.name || "知行砖型反转";
     function strategySwitch() {
       return (
-        '<div class="strategySwitch" aria-label="选股策略">' +
+        ledgerBar() + '<div class="strategySwitch" aria-label="选股策略">' +
         Object.entries(strategies)
           .map(
             ([id, b]) =>
@@ -971,7 +974,7 @@ ${rankedRows(data)
 <div class="row"><h2>${esc(strategyName())}</h2><a class="link" href="${dataPath()}tracking${isObservation()?"":"-"+trackingBasis}.csv" download>导出全部 CSV</a></div>
 <p>统计至 ${dayLabel(report.date)} · 通达信日线 · ${entryLabel()}起算${isObservation()?"":" · T+1 不计胜率"}</p>
 <div class="controls">
-<select id="source" aria-label="信号来源"><option value="live">每日选股（${report.groups.live.length}）</option>${report.top5?.length ? '<option value="first">仅 TOP 1</option><option value="best">仅 TOP 5</option>' : ""}${report.groups.replay.length ? '<option value="replay">历史回放（' + report.groups.replay.length + "）</option>" : ""}</select>
+<select id="source" aria-label="信号来源"><option value="live">${ledgerLabel()}选股（${report.groups.live.length}）</option>${report.top5?.length ? '<option value="first">仅 TOP 1</option><option value="best">仅 TOP 5</option>' : ""}${report.groups.replay.length ? '<option value="replay">历史回放（' + report.groups.replay.length + "）</option>" : ""}</select>
 <select id="batch" aria-label="入选日"></select>
 <input type="search" id="query" placeholder="股票代码或简称" aria-label="股票代码或简称"></div>
 <p id="caption"></p>
@@ -1087,6 +1090,11 @@ ${rankedRows(data)
       $("#source").onchange();
     }
 
+    function changeLedger(type, date) {
+      selectLedger(type, date);
+      history.replaceState(null, "", ledgerHash(routes[page]));
+      render();
+    }
     function render() {
       $("nav").innerHTML = [0, 3, 4, 5, 6, 7]
         .map(
@@ -1097,6 +1105,8 @@ ${rankedRows(data)
       $("main").innerHTML =
         `<div class="row pageHeading"><h1>${tabs[page]}</h1>${headerAction()}</div>
         ${renderPage()}<footer>${esc(pageHelp())}</footer>`;
+      const recoveryDay = $("#recoveryDay");
+      if (recoveryDay) recoveryDay.onchange = () => changeLedger("recovered", recoveryDay.value);
       if (page === 3) setupCandles();
       if (page === 4) setupTracking();
       if (page === 5) setupLab();
@@ -1293,6 +1303,9 @@ ${rankedRows(data)
           }
           break;
         }
+        case "ledger":
+          changeLedger(b.dataset.key, activeRecovery?.scans.base.date);
+          break;
         case "strategy":
           strategyKey = b.dataset.key;
           render();
@@ -1301,13 +1314,13 @@ ${rankedRows(data)
           labView = "annual";
           Annual.choose(b.dataset.market);
           page = 5;
-          history.replaceState(null, "", routes[page]);
+          history.replaceState(null, "", ledgerHash(routes[page]));
           render();
           break;
         case "pickGroup":
           strategyKey = b.dataset.key;
           page = 3;
-          history.replaceState(null, "", routes[page]);
+          history.replaceState(null, "", ledgerHash(routes[page]));
           render();
           break;
         case "tab":
@@ -1316,7 +1329,7 @@ ${rankedRows(data)
             Annual.choose("cn");
           }
           page = i;
-          history.replaceState(null, "", routes[i]);
+          history.replaceState(null, "", ledgerHash(routes[i]));
           render();
           break;
         case "weights":
@@ -1332,6 +1345,7 @@ ${rankedRows(data)
     });
     window.addEventListener("hashchange", () => {
       page = routePage();
+      if ([0,3,4].includes(page)) selectLedger(...location.hash.split("/").slice(1));
       render();
     });
     render();

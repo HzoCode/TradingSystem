@@ -208,15 +208,23 @@ def prepare(path, primary, directory):
     return groups
 
 
-def process(path, date, replay_days):
+def process(path, date, replay_days, recover=False):
     primary = scan(path, date)
-    directory = ROOT / 'results'
-    directory.mkdir(exist_ok=True)
-    market.snapshot(path, directory, date, BAR, SYMBOL)
+    root = ROOT / 'results'
+    extra = root / 'recovered'
+    directory, other = (extra, root) if recover else (root, extra)
+    if (other / f'{date}.csv').exists():
+        raise ValueError('同一交易日不能重复计入两类记录')
+    directory.mkdir(exist_ok=True, parents=True)
+    market.snapshot(path, root, date, BAR, SYMBOL)
     groups = prepare(path, primary, directory)
     save_timing(primary['timing'], directory)
     timing_dir = directory / 'timing' / primary['timing']['policy']['id']
+    if recover:
+        ranking.download_industries(fetch, directory, str(date))
     ranking.attach_all(path, groups, directory, fetch, BAR)
+    if recover and any('review' not in group for group in groups):
+        raise ValueError('补算评分失败')
     bundles = {}
     for result in groups:
         folder = directory if result is primary else directory / result['id']
@@ -225,13 +233,56 @@ def process(path, date, replay_days):
         report['top5'] = topfive.build(path, folder, result, BAR, timing_dir)
         publish(result, folder, report)
         bundles[result['id']] = dict(scan=result, report=report)
+    write_snapshot(directory, bundles)
+    if recover:
+        record = directory / f'scans-{date}.json'
+        if not record.exists():
+            record.write_text(json.dumps(dict(
+                kind='recovered', generated=dt.datetime.now(CST).isoformat(timespec='seconds'),
+                scans={g['id']:g for g in groups}), ensure_ascii=False), encoding='utf8')
+        if (root/'latest.js').exists():
+            from cloud_report import read_snapshot
+            refresh(path, root, str(date), {k:v['scan'] for k,v in read_snapshot(root).items()})
+    publish_recoveries(root, path, str(date))
+
+
+def write_snapshot(directory, bundles):
+    primary = bundles['base']['scan']
     topfive.export_leaders(directory, bundles)
     topfive.export_entries(directory, bundles)
     tmp = directory / 'latest.tmp'
     tmp.write_text('window.dailyScan=' + json.dumps(primary) + ';\nwindow.tracking='
-                   + json.dumps(bundles.pop('base')['report']) + ';\nwindow.noteScans='
-                   + json.dumps(bundles) + ';', encoding='utf8')
+                   + json.dumps(bundles['base']['report']) + ';\nwindow.noteScans='
+                   + json.dumps({k:v for k,v in bundles.items() if k!='base'}) + ';', encoding='utf8')
     tmp.replace(directory / 'latest.js')
+
+
+def refresh(path, directory, date, scans):
+    """Mark an independent ledger to a new close without opening another cohort."""
+    bundles = {}
+    timing_dir = directory / 'timing' / scans['base']['timing']['policy']['id']
+    for key, scan_data in scans.items():
+        folder = directory if key == 'base' else directory/key
+        close = dict(date=date, rows=scan_data['rows'] if scan_data['date']==date else [])
+        report = tracking.build(path,folder,close,0,BAR,SYMBOL,signal)
+        report['top5'] = topfive.build(path,folder,close,BAR,timing_dir)
+        tracking.export(report,folder)
+        bundles[key] = dict(scan=scan_data,report=report)
+    write_snapshot(directory, bundles)
+    return {k:g['report'] for k,g in bundles.items()}
+
+
+def publish_recoveries(root, path, date):
+    directory = root/'recovered'
+    files = sorted(directory.glob('scans-????????.json'),reverse=True)
+    records = [json.loads(f.read_text(encoding='utf8')) for f in files if f.stem[6:]<=date]
+    data = None
+    if records:
+        reports = refresh(path, directory, date, records[0]['scans'])
+        data = dict(records=records[:30], reports=reports)
+    tmp = root/'recovered.tmp'
+    tmp.write_text('window.recovered='+json.dumps(data)+';',encoding='utf8')
+    tmp.replace(root/'recovered.js')
 
 
 def save_timing(timing, directory):
@@ -253,14 +304,17 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--zip', type=Path, help='本地 hsjday.zip')
     parser.add_argument('--date', type=int, help='指定本地包日期 YYYYMMDD')
+    parser.add_argument('--recover', action='store_true', help='隔离保存漏跑批次，单独跟踪')
     parser.add_argument('--replay', type=int, default=0, help='重算此前 N 个交易日的历史信号')
     args = parser.parse_args()
     if not 0 <= args.replay <= 250:
         parser.error('回放长度须在 0 到 250 天内')
     now = dt.datetime.now(CST)
     date = int(now.strftime('%Y%m%d'))
+    if args.recover and (not args.zip or not args.date or args.replay):
+        parser.error('补算须指定日线和日期，禁止混入回放')
     if args.zip:
-        process(args.zip, args.date or date, args.replay)
+        process(args.zip, args.date or date, args.replay, args.recover)
     else:
         if args.date:
             parser.error('--date 需配合 --zip')

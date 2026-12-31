@@ -18,6 +18,7 @@ import screen
 
 ROOT = Path(__file__).resolve().parent
 SOURCES = ('screen.py', 'market.py', 'ranking.py', 'tracking.py', 'topfive.py',
+           'cloud_report.py','cloud_archive.py',
            'daily-notes.cjs', 'lab.js', 'regime.cjs', 'liquidity.cjs')
 # SSE calendars. Weekends remain closed, including official make-up workdays.
 # https://www.sse.com.cn/disclosure/announcement/general/c/c_20251222_10802507.shtml
@@ -35,6 +36,13 @@ def session_status(local):
     if (local.hour, local.minute) < (17, 30):
         return 'early'
     return 'due'
+
+
+def last_due(local):
+    """Latest exchange session whose 17:30 Shanghai deadline has passed."""
+    while session_status(local) != 'due':
+        local = (local - dt.timedelta(days=1)).replace(hour=17, minute=30)
+    return local.strftime('%Y%m%d')
 
 
 def versions():
@@ -102,10 +110,10 @@ def verification_zip(path, target, temp):
         return dest
 
 
-def stage_run(history, old, job, path, date, verify_only):
+def stage_run(history, old, job, path, date, verify_only, recovery=False):
     results = job / 'results'
     dates = exchange_dates(path, date)
-    missed = [d for d in dates if old['dates'][0] <= d < date and d not in old['dates']]
+    missed = [d for d in dates if old['dates'][0] <= d < date and d not in archive.sessions(old)]
     for name in SOURCES:
         shutil.copyfile(ROOT/name, job/name)
     archive.copy_files(history, results, old['files'])
@@ -113,14 +121,32 @@ def stage_run(history, old, job, path, date, verify_only):
     env = {k: os.environ[k] for k in ('PATH','LANG','LC_ALL','TZ','HOME','TMPDIR',
            'HTTPS_PROXY','HTTP_PROXY','NO_PROXY','https_proxy','http_proxy','no_proxy')
            if k in os.environ}
-    subprocess.run([sys.executable, '-B', 'screen.py', '--zip', str(path.resolve()),
-                    '--date', date], cwd=job, env=env, check=True, timeout=1200,
-                   stdout=subprocess.DEVNULL)
+    def calculate(day, recover=False):
+        with tempfile.TemporaryDirectory(dir=job) as tmp:
+            source = path if day == date else verification_zip(path,day,Path(tmp))
+            subprocess.run([sys.executable, '-B', 'screen.py', '--zip', str(source.resolve()),
+                            '--date', day] + (['--recover'] if recover else []),
+                           cwd=job, env=env, check=True, timeout=1200,stdout=subprocess.DEVNULL)
+
+    recovered = []
+    if recovery:
+        # Re-create the previous official screen exclusively from archived names,
+        # industry mappings and prices through that session. Its returns advance below.
+        calculate(old['dates'][-1])
+        recovered.append(date)
+    elif not verify_only and missed and dates[-2] == missed[-1]:
+        # A whole scheduled day may have been missed before the next normal close.
+        recovered.append(missed.pop())
+        calculate(recovered[0],True)
+    calculate(date,recovery)
     new = archive.inventory(results)
-    archive.compare(old, new, date)
-    groups = report.parse_snapshot(results, date)
+    archive.compare(old, new, date,recovered)
+    groups = report.parse_snapshot(results, date,new['dates'][-1])
+    extra = None
+    if new.get('recovered'):
+        extra = report.parse_snapshot(results/'recovered',date,new['recovered'][-1])
     dest = job / 'published'
-    report.export_dashboard(results, dest/'dashboard', groups, verify_only)
+    report.export_dashboard(results, dest/'dashboard', groups, verify_only,extra)
     if missed:
         page = dest/'dashboard/report.md'
         page.write_text('**以下交易日缺少原始归档，未补造信号** ' + '、'.join(missed) +
@@ -128,7 +154,8 @@ def stage_run(history, old, job, path, date, verify_only):
     if not verify_only:
         archive.seed(results, dest/'history')
     return dest, dict(date=date, status='verified' if verify_only else 'ready',
-                      archive_days=len(new['dates']), gaps=missed,
+                      archive_days=len(new['dates']), gaps=missed, recovered=recovered,
+                      kind='recovered' if recovery else 'official',
                       strategies=len(groups), batches=sum(len(g['report']['top5']) for g in groups.values()))
 
 
@@ -141,7 +168,7 @@ def emit(status):
     return status
 
 
-def run(history, out, verify_only, local_zip=None, wait=600, clock=None):
+def run(history, out, verify_only, local_zip=None, wait=600, clock=None, auto=False):
     if os.environ.get('GITHUB_ACTIONS') and os.environ.get('REPOSITORY_PRIVATE') != 'true':
         raise ValueError('禁止在公开仓库处理个人归档')
     if local_zip is not None and not verify_only:
@@ -149,16 +176,17 @@ def run(history, out, verify_only, local_zip=None, wait=600, clock=None):
     clock = clock or (lambda: dt.datetime.now(screen.CST))
     now = clock().astimezone(screen.CST)
     today = now.strftime('%Y%m%d')
-    if not verify_only:
+    if not verify_only and not auto:
         status = session_status(now)
         if status != 'due':
             return emit(dict(date=today, status=status))
     history = history.resolve(strict=True)
     old = archive.verify(history)
-    target = old['dates'][-1] if verify_only else today
-    if not verify_only and target == old['dates'][-1]:
-        return emit(dict(date=today, status='already-recorded'))
-    if target < old['dates'][-1]:
+    latest = archive.sessions(old)[-1]
+    target = latest if verify_only else last_due(now) if auto else today
+    if not verify_only and target == latest:
+        return emit(dict(date=target, status='already-recorded'))
+    if target < latest:
         raise ValueError('归档日期超过本次信号日期')
     if out.exists() or out.is_symlink() or history in out.resolve().parents:
         raise ValueError('输出必须为全新的独立目录')
@@ -172,16 +200,27 @@ def run(history, out, verify_only, local_zip=None, wait=600, clock=None):
                     path = local_zip
                 else:
                     published = source_day()
-                    if published < target or (published != target and not verify_only):
+                    if published < target or (published != target and not (verify_only or auto)):
                         raise ValueError('通达信未发布目标日期的完整日线，拒绝沿用旧数据')
                     path = job/'day.zip'
                     screen.fetch(screen.BASE+'hsjday.zip', path)
-                if verify_only:
+                if verify_only or (auto and published > target):
                     path = verification_zip(path, target, job)
-                publish, result = stage_run(history, old, job, path, target, verify_only)
+                def calculate():
+                    if (verify_only and target in old.get('recovered', [])) or (
+                            auto and target < clock().astimezone(screen.CST).strftime('%Y%m%d')):
+                        return stage_run(history,old,job,path,target,verify_only,recovery=True)
+                    return stage_run(history,old,job,path,target,verify_only)
+                publish, result = calculate()
+                if auto and result.get('kind') == 'official' and clock().astimezone(screen.CST).strftime('%Y%m%d') > target:
+                    # A normal run that crossed midnight has not published anything.
+                    # Rebuild in a clean workspace and never pass it off as on-time.
+                    job = job/'late'
+                    job.mkdir()
+                    publish, result = calculate()
                 if archive.verify(history) != old:
                     raise ValueError('输入归档在计算期间发生变化')
-                if not verify_only and clock().astimezone(screen.CST).strftime('%Y%m%d') != target:
+                if not (verify_only or auto) and clock().astimezone(screen.CST).strftime('%Y%m%d') != target:
                     raise ValueError('跨日运行，禁止发布')
                 (publish/'status.json').write_text(json.dumps(result, indent=2)+'\n')
                 publish.rename(out)
@@ -200,7 +239,7 @@ def main():
     start = cmd.add_parser('seed', help='从本机正式信号创建独立私有副本')
     start.add_argument('--source', type=Path, default=ROOT/'results')
     start.add_argument('--history', type=Path, required=True)
-    for action in ('verify','today'):
+    for action in ('verify','today','auto'):
         job = cmd.add_parser(action)
         job.add_argument('--history', type=Path, required=True)
         job.add_argument('--out', type=Path, required=True)
@@ -216,7 +255,7 @@ def main():
         manifest = archive.seed(args.source, args.history)
         print('已核对档案，日期数',len(manifest['dates']),'文件数',len(manifest['files']))
     else:
-        run(args.history, args.out, args.action == 'verify', getattr(args,'zip',None))
+        run(args.history, args.out, args.action == 'verify', getattr(args,'zip',None),auto=args.action=='auto')
 
 
 if __name__ == '__main__':

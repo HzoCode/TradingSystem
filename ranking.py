@@ -20,6 +20,14 @@ def industries(fetch, directory, date):
         return json.loads(dest.read_text())
     if date != dt.datetime.now(dt.timezone(dt.timedelta(hours=8))).strftime('%Y%m%d'):
         raise ValueError('历史日期缺少当时的行业快照')
+    return download_industries(fetch, directory, date)
+
+
+def download_industries(fetch, directory, date):
+    """Reconstruction uses today's lookup, but only announcements through the close."""
+    dest = directory / ('industry-' + date + '.json')
+    if dest.exists():
+        return json.loads(dest.read_text())
     rows = {}
     page = 1
     while True:

@@ -73,12 +73,12 @@ function leaderSection() {
     .reverse();
   if (!dates.length) return "";
   return `<section class="box panel" id="liveLeaders">
- <div class="row"><h2>每日 TOP 1 · 收益对比</h2><a class="link" href="results/${isObservation() ? "top1-live" : "top1-entry"}.csv" download>导出${isObservation() ? "信号" : "两种买点"} CSV</a></div>
- <p>正式跟踪自 ${dayLabel(dates.at(-1))} 起 · 数据截至 ${dayLabel(selection().report.date)} · ${entryLabel()}起算</p>
+ <div class="row"><h2>每日 TOP 1 · 收益对比</h2><a class="link" href="${ledgerRoot()}${isObservation() ? "top1-live" : "top1-entry"}.csv" download>导出${isObservation() ? "信号" : "两种买点"} CSV</a></div>
+ <p>${ledgerLabel()}跟踪自 ${dayLabel(dates.at(-1))} 起 · 数据截至 ${dayLabel(selection().report.date)} · ${entryLabel()}起算</p>
  <div class="controls"><select id="leaderDate" aria-label="对比入选日">${dates.map((d) => `<option value="${d}">${dayLabel(d)} 入选</option>`).join("")}<option value="all">全部批次 · 同周期平均</option></select>
  <select id="leaderPeriod" aria-label="对比周期"></select></div>
  <div class="scroll"><table id="leaderGrid"></table></div><p id="leaderNote" style="margin-top:12px"></p>
- <details><summary>跟踪规则</summary><p>按当日首次冻结的评分排名，TOP 1 取第一名，TOP 5 按实际入选数等权，最多五只。沪深 300 使用相同的起算时点和观察日，不扣费用。前五缺价时该组留空，全部入选仅纳入有效样本。未到期或缺价均不计为零。</p>
+ <details><summary>跟踪规则</summary><p>按该批次首次冻结的评分排名，TOP 1 取第一名，TOP 5 按实际入选数等权，最多五只。沪深 300 使用相同的起算时点和观察日，不扣费用。前五缺价时该组留空，全部入选仅纳入有效样本。未到期或缺价均不计为零。</p>
  <p>每批观察 30 个交易日。全部批次仅平均同一周期且四项齐全的样本，不复利、不叠加。假设买入时，入场价或期间收盘缺失则该路径失效。以不复权日线观察，未模拟停板排队、整手、分红送转及仓位。暂停日仅保留观察。结合择时的组合结果见<a class="link" href="#lab/timing">年度择时对比</a>。</p></details>
  </section>`;
 }

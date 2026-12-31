@@ -109,6 +109,56 @@ class CloudTest(unittest.TestCase):
         self.assertEqual(check('2027-10-01T09:30:00+00:00')['status'],'closed')
         self.assertFalse(self.dest.exists())
 
+    def test_due_session_across_midnight_holidays_and_weekends(self):
+        for stamp, day in [
+            ('2026-12-31 01:13', '20261230'),
+            ('2026-12-31 17:29', '20261230'),
+            ('2026-12-31 17:30', '20261231'),
+            ('2027-01-01 21:00', '20261231'),
+            ('2027-01-04 07:35', '20261231'),
+            ('2027-01-09 07:35', '20270108'),
+        ]:
+            local = dt.datetime.fromisoformat(stamp).replace(tzinfo=CST)
+            self.assertEqual(job.last_due(local), day)
+
+    def test_delayed_auto_and_running_past_midnight(self):
+        original = archive.seed(self.src,self.state)
+        def stage(history,old,work,path,date,verify,recovery=False):
+            self.assertEqual(date, '20261229')
+            folder = work/'published'
+            folder.mkdir()
+            return folder, dict(date=date,status='ready',kind='recovered' if recovery else 'official')
+        early = dt.datetime.fromisoformat('2026-12-29T15:59:00+00:00')
+        late = dt.datetime.fromisoformat('2026-12-29T17:13:38+00:00')
+        with patch('cloud_run.source_day',return_value='20261229'), patch('screen.fetch'), \
+                patch('cloud_run.stage_run',side_effect=stage) as calls:
+            for name, clock in [('delayed',lambda:late), ('rollover',iter([early,early,late,late]).__next__)]:
+                result = job.run(self.state,self.work/name,False,clock=clock,auto=True,wait=0)
+                self.assertEqual(result['kind'],'recovered')
+            self.assertEqual(calls.call_count,3)
+        self.assertEqual(original,archive.verify(self.state))
+
+    def test_recovery_is_independent_and_repeat_is_noop(self):
+        extra = self.src/'recovered'
+        date = '20261229'
+        fixture(extra,date)
+        scans = {k:dict(id=k,date=date,rows=[['sh600000','示例',10]],
+                 charts={'sh600000':[[date]]},review=dict(order=['sh600000'],
+                 ratings={'sh600000':{'score':75}})) for k in archive.RULES}
+        json_file(extra/f'scans-{date}.json',dict(kind='recovered',
+                  generated='2026-12-30T01:13:38+08:00',scans=scans))
+        saved = archive.seed(self.src,self.state)
+        self.assertEqual(saved['dates'],[DAY])
+        self.assertEqual(saved['recovered'],[date])
+        with patch('cloud_run.source_day') as network:
+            result = job.run(self.state,self.dest,False,auto=True,
+                clock=lambda: dt.datetime.fromisoformat('2026-12-30T07:35:00+08:00'))
+            self.assertEqual(result['status'],'already-recorded')
+            network.assert_not_called()
+        fixture(self.src,date)
+        with self.assertRaisesRegex(ValueError,'同时归入'):
+            archive.inventory(self.src)
+
     def test_duplicate_is_noop(self):
         archive.seed(self.src,self.state)
         with patch('cloud_run.source_day') as network:

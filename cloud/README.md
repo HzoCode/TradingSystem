@@ -15,11 +15,12 @@
 ```sh
 python3 -B cloud_run.py seed --source results --history .cloud-private/history
 python3 -B cloud_run.py verify --history .cloud-private/history --out .cloud-private/review
-python3 -B cloud_run.py today --history .cloud-private/history --out .cloud-private/run
+python3 -B cloud_run.py auto --history .cloud-private/history --out .cloud-private/run
 ```
 
 - `seed` 核对六策略的日期、股票池、排名、冻结名单与择时记录。只复制白名单文件，并生成带 SHA-256 的清单。不要把整个 `results/` 上传。
 - `verify` 重算最近一个已归档的交易日，核对名单后生成报告，不会写回档案。若行情已推进，先在临时目录剔除归档日以后的日线，再使用当时的行业与股票简称快照。也可加 `--zip /path/to/hsjday.zip` 使用已有日线包。遇到历史价格修订造成的差异会拒绝发布。
+- `auto` 用于定时运行。按北京时间找到最近已过 17:30 的交易日，跨午夜或休市时回看上一交易日。若当日已到期且上一交易日缺档，先补算上一交易日。已登记的日期跳过。日线只保留至目标日，行业按补算时可查且公告日不晚于目标日的信息重建。补算用独立目录 `recovered/` 保存名单、评分及跟踪明细，不进入正式统计。两个来源的收益都会随新收盘更新。
 - `today` 依据北京时间检查交易日和 17:30 时间门槛。未到时间、休市或已有归档时跳过。通达信日期、指数、行情覆盖或历史校验失败时不发布。第一次失败后等 10 分钟重试一次。缺少的历史交易日会列在报告里，禁止事后伪造正式批次。
 
 交易日历参考上交所 [2026 年休市安排](https://www.sse.com.cn/disclosure/announcement/general/c/c_20251222_10802507.shtml) 和 [2027 年休市安排](https://www.sse.com.cn/disclosure/announcement/general/c/c_20261223_10841920.shtml)。每年以新公告更新 `cloud_run.py`。交易时点检查本身不会唤醒程序。
@@ -30,6 +31,6 @@ python3 -B cloud_run.py today --history .cloud-private/history --out .cloud-priv
 
 - `dashboard/report.md` 汇总当日择时、前五、各观察期 TOP 1 对照和逐笔统计。
 - `dashboard/results/top1-live.csv` 保留按信号日收盘观察的结果，`top1-entry.csv` 对比次日开盘与收盘。暂停新开仓时继续跟踪名单，所有收益均为模拟。
-- 只有当日正式运行成功才生成新的 `history/`。发布前检查旧数据校验值和日期，连同新清单一次提交到私有仓库。不要并行修改归档。
+- 正式或补算运行成功才生成新的 `history/`。发布前检查旧数据校验值和日期，连同新清单一次提交到私有仓库。不要并行修改归档。
 
 云端任务应锁定核验过的代码版本，限制在私有仓库主分支运行。公开分支更新后，先校验冻结名单兼容性，再手动更新版本指针。程序不读取交易账户，也不下单。

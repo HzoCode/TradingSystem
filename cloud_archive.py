@@ -103,7 +103,39 @@ def inventory(root):
     for date in expected:
         for path in day_files(root, date):
             files[path.relative_to(root).as_posix()] = digest(path)
-    return {'schema': 1, 'dates': expected, 'files': files}
+    data = {'schema': 1, 'dates': expected, 'files': files}
+    extra = root / 'recovered'
+    recovered = sorted(p.stem for p in extra.glob('????????.csv') if DAY.fullmatch(p.stem))
+    if recovered:
+        if set(expected).intersection(recovered):
+            raise ValueError('同一天不能同时归入正式和补算')
+        data['recovered'] = recovered
+        for date in recovered:
+            snapshot = checked(root, extra / f'scans-{date}.json')
+            validate_recovery(extra, date, read_json(snapshot))
+            for path in [snapshot, *day_files(extra, date)]:
+                files[path.relative_to(root).as_posix()] = digest(checked(root, path))
+    return data
+
+
+def validate_recovery(folder_root, date, record):
+    if record['kind'] != 'recovered' or not record['generated'] or set(record['scans']) != set(RULES):
+        raise ValueError('补算来源或策略不完整')
+    for key, scan in record['scans'].items():
+        directory = folder(folder_root, key)
+        rows = csv_rows(directory / f'{date}.csv')
+        scores = csv_rows(directory / f'scores-{date}.csv')
+        review = scan['review']
+        if (scan['date'] != date or scan['id'] != key
+                or [list(map(str, r)) for r in scan['rows']] != rows
+                or review['order'] != [r[2] for r in scores]
+                or any(review['ratings'][r[2]]['score'] != float(r[5]) for r in scores)
+                or any(scan['charts'][r[0]][-1][0] != date for r in rows)):
+            raise ValueError('补算快照、排名和日线不一致')
+
+
+def sessions(data):
+    return sorted(data['dates'] + data.get('recovered', []))
 
 
 def verify(root):
@@ -139,8 +171,10 @@ def seed(source, target):
     return verify(target)
 
 
-def compare(old, new, date):
-    if new['dates'] != sorted(set(old['dates'] + [date])):
+def compare(old, new, date, recovered=()):
+    formal = [] if date in recovered else [date]
+    if (new['dates'] != sorted(set(old['dates'] + formal))
+            or new.get('recovered', []) != sorted(set(old.get('recovered', [])).union(recovered))):
         raise ValueError('每日归档出现丢失或意外日期')
     if any(new['files'].get(name) != value for name, value in old['files'].items()):
         raise ValueError('发现历史归档被改写')
